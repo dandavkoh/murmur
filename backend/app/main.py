@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
+from app import live
 from app.config import get_settings
 from app.db import run_migrations
 from app.errors import install_error_handlers
@@ -55,7 +56,7 @@ def _mount_spa(app: FastAPI, static_dir: Path) -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     run_migrations()
-    async with running_workers():
+    async with running_workers(), live.running_live():
         yield
 
 

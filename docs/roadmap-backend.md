@@ -174,19 +174,27 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## backend06 – Live-Vorschau
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Während einer Live-Aufnahme Transkript nahezu in Echtzeit an den Client streamen.
 
-- [ ] Live-Bridge: Beim ersten Chunk eines `live`-Parts WLK-WS-Session öffnen, eingehende Chunks weiterreichen, Session bei Part-Ende/`finish` sauber schließen
-- [ ] Ergebnisse als SSE-Event `live` broadcasten, Snapshot gedrosselt (≤ 1×/5 s) in `meeting.live_snapshot` speichern
-- [ ] Ausfall der Live-Session darf den Ingest **nie** stören (Fehler nur loggen, Vorschau-Status `degraded` melden)
-- [ ] Hintergrund-Task: `recording`-Meetings ohne Chunk seit `STALE_RECORDING_HOURS` automatisch `finish`en
+- [x] Live-Bridge: Beim ersten Chunk eines `live`-Parts WLK-WS-Session öffnen, eingehende Chunks weiterreichen, Session bei Part-Ende/`finish` sauber schließen
+- [x] Ergebnisse als SSE-Event `live` broadcasten, Snapshot gedrosselt (≤ 1×/5 s) in `meeting.live_snapshot` speichern
+- [x] Ausfall der Live-Session darf den Ingest **nie** stören (Fehler nur loggen, Vorschau-Status `degraded` melden)
+- [x] Hintergrund-Task: `recording`-Meetings ohne Chunk seit `STALE_RECORDING_HOURS` automatisch `finish`en
 - [ ] Optional hinter `REUSE_LIVE_TRANSCRIPT`: lückenlose Single-Part-Session als finales Transkript übernehmen
-- [ ] Tests mit Fake-WLK: Live-Events kommen an; WLK-Abbruch → Ingest läuft weiter
+- [x] Tests mit Fake-WLK: Live-Events kommen an; WLK-Abbruch → Ingest läuft weiter
 
 **Akzeptanz:** Chunks per Skript senden → SSE-Client sieht Live-Text; WLK stoppen → Upload funktioniert weiter.
 
-**Notizen:** –
+**Notizen:**
+- `app/live.py`: `feed()` wird nach dem Commit eines `live`-Chunks aufgerufen (Slice aus der Part-Datei gelesen), ist synchron, ohne I/O und schluckt jeden Fehler; die WLK-Session läuft in einem eigenen Task (Queue mit 200 Chunks, voll = `degraded`). Pro Audio-Part eine Session (Part = ein WebM-Strom mit Header in Chunk 0). `finish`/`DELETE` schließen sie im Hintergrund.
+- SSE `live`-Event: `{state: ok|degraded, segments: [{part,start_s,end_s,speaker,text}], buffer}`; `buffer` ist der noch unbestätigte Text. Pro WLK-Nachricht ein Event (unveränderte Payloads werden nicht erneut gesendet). Nach dem `status`-Snapshot wird der gespeicherte `live_snapshot` wiederholt, damit ein neu verbundener Client den bisherigen Text sieht. Snapshot höchstens alle 5 s, nicht mehr beim Schließen.
+- Grenzen (`ponytail`-Kommentar in `live.py`): Sprecher-Labels und Zeiten starten pro Part neu; ein Part, der nicht mit `seq 0` beginnt (z. B. nach Server-Neustart), hat keine Vorschau (`degraded`); beim Teilewechsel wird der Rest des alten Parts nicht mehr angezeigt; Chunks > 1 MB werden nicht weitergereicht.
+- Stale-Sweep: alle 10 min; letzte Aktivität = jüngste Änderung der Audiodateien (in der DB gibt es keinen Chunk-Zeitstempel, daher keine Migration), sonst `created_at`. Mit Audio → `finish_meeting`, ohne Audio → `failed` („Die Aufnahme enthielt kein Audio.“).
+- **Nicht umgesetzt:** `REUSE_LIVE_TRANSCRIPT` (optional, „später“ laut architecture.md §5.3); die Einstellung bleibt wirkungslos, spätere Phase.
+- Geprüft (manuell, uvicorn + `curl -N`): `sample_speech.wav` ist nur 3 s lang und als WAV-Strom liefert WLK 0 Zeilen (Spike), daher stattdessen `tests/fixtures/tts_meeting.ogg` → WebM/Opus, in 12 Chunks à ~3 s in Echtzeit per PUT gesendet. **Echter WLK** (`mai.manner.local:9020`): 35 `live`-Events, Text und Sprecher A/B kamen während der Aufnahme an, Snapshot gespeichert (4 Segmente), danach `finish` → `done`. **WLK nicht erreichbar:** alle 12 PUTs 200 in ~25 ms, genau ein `live`-Event `degraded`, Warnung im Log, Audio abrufbar, `finish` → `queued`. Ein WLK-Abbruch mitten in der Session ist per Test mit Fake-WLK abgedeckt. `ruff`, `pytest` grün (127 Tests).
+
+
 
 ---
 

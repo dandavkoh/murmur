@@ -32,6 +32,7 @@ class FakeWLK:
         self.hold = threading.Event()  # tests clear it to keep a session open (kill tests)
         self.hold.set()
         self.empty_sessions = 0  # the first N sessions end without any line (flaky WLK)
+        self.grow = False  # frame n answers with the first n lines (live preview updates)
         self.fail = False  # answer the first audio frame with an error and close
         self.queries: list[dict[str, str]] = []
 
@@ -48,6 +49,7 @@ class FakeWLK:
             self.sessions += 1
             self.queries.append(dict(ws.query_params))
             await ws.send_json({"type": "config", "useAudioWorklet": False, "mode": "full"})
+            frames = 0
             try:
                 while True:
                     data = await ws.receive_bytes()
@@ -58,7 +60,12 @@ class FakeWLK:
                         await ws.send_json({"type": "error", "error": "boom"})
                         await ws.close(code=1011)
                         return
-                    first = [] if self.sessions <= self.empty_sessions else self.lines[:1]
+                    frames += 1
+                    first = (
+                        []
+                        if self.sessions <= self.empty_sessions
+                        else self.lines[: frames if self.grow else 1]
+                    )
                     await ws.send_json({"lines": first, "buffer_transcription": "x"})
                 await asyncio.to_thread(self.hold.wait)
                 lines = [] if self.sessions <= self.empty_sessions else self.lines

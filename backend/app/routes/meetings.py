@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import logging
 import weakref
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -14,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import update
 from sqlmodel import Session, col, or_, select
 
-from app import media, storage
+from app import live, media, storage
 from app.db import get_engine
 from app.deps import CurrentUser, OwnedMeeting, SessionDep
 from app.errors import ApiError, error_responses
@@ -30,6 +31,7 @@ from app.models import (
     utcnow,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/meetings", tags=["meetings"])
 
 OPEN_STATUSES = (MeetingStatus.recording, MeetingStatus.uploading)
@@ -220,6 +222,7 @@ def delete_meeting(meeting: OwnedMeeting, db: SessionDep) -> None:
     meeting_id = meeting.id
     db.delete(meeting)  # child rows go via ON DELETE CASCADE
     db.commit()
+    live.close(meeting_id)
     storage.delete_meeting_files(meeting_id)
 
 
@@ -294,11 +297,30 @@ async def put_chunk(
         if size == row.bytes:
             db.rollback()
             raise ApiError("empty_chunk", "Der Chunk ist leer.", 422)
+        start_size = row.bytes
         row.next_seq += 1
         row.bytes = size
         db.add(row)
         db.commit()
+        if meeting.source == MeetingSource.live:
+            await _forward_to_preview(meeting.id, row, seq, start_size)
         return ChunkAck(next_seq=row.next_seq)
+
+
+def _read_slice(path, start: int, end: int) -> bytes:  # noqa: ANN001
+    with path.open("rb") as f:
+        f.seek(start)
+        return f.read(end - start)
+
+
+async def _forward_to_preview(meeting_id: str, row: AudioPart, seq: int, start: int) -> None:
+    """Best effort: nothing in here may fail the upload (see app/live.py)."""
+    try:
+        end = min(row.bytes, start + live.MAX_CHUNK_BYTES + 1)
+        data = await asyncio.to_thread(_read_slice, _part_file(meeting_id, row), start, end)
+        live.feed(meeting_id, row.idx, seq, data)
+    except Exception:
+        logger.exception("Cannot forward chunk to the live preview of meeting %s", meeting_id)
 
 
 # --- finish & audio -----------------------------------------------------------------------
@@ -341,6 +363,7 @@ async def finish_meeting(meeting: OwnedMeeting, db: SessionDep) -> Meeting:
     db.add(Job(meeting_id=meeting.id, kind=JobKind.transcribe))
     db.commit()
     db.refresh(meeting)
+    live.close(meeting.id)
     return meeting
 
 
@@ -441,6 +464,12 @@ def _read_status(meeting_id: str) -> dict | None:
         return _status_payload(meeting) if meeting else None
 
 
+def _read_live(meeting_id: str) -> dict | None:
+    with Session(get_engine()) as db:
+        meeting = db.get(Meeting, meeting_id)
+        return meeting.live_snapshot if meeting else None
+
+
 async def event_stream(meeting_id: str) -> AsyncIterator[str]:
     """Snapshot `status` event, then every broadcast event; a comment line keeps proxies awake."""
     with broadcaster.subscribe(meeting_id) as queue:  # subscribe first: no event can fall in a gap
@@ -448,6 +477,9 @@ async def event_stream(meeting_id: str) -> AsyncIterator[str]:
         if initial is None:
             return
         yield _sse("status", initial)
+        snapshot = await asyncio.to_thread(_read_live, meeting_id)
+        if snapshot:  # a reconnecting client sees the text so far
+            yield _sse("live", snapshot)
         while True:
             try:
                 event = await asyncio.wait_for(queue.get(), SSE_HEARTBEAT_S)
@@ -461,7 +493,9 @@ async def event_stream(meeting_id: str) -> AsyncIterator[str]:
     "/{meeting_id}/events",
     summary="Server-sent events: status, progress, live transcript",
     description="`text/event-stream`. Events: `status` (`status`, `progress`, `status_detail`, "
-    "`error`; sent first as snapshot, then on every change), `live` (live transcript). "
+    "`error`; sent first as snapshot, then on every change), `live` (live preview of a `live` "
+    "meeting: `state` `ok`|`degraded`, `segments` [`part`, `start_s`, `end_s`, `speaker`, `text`], "
+    "`buffer` = not yet confirmed text; the last stored one is replayed after `status`). "
     "Works with cookie and bearer token (use fetch streaming for the latter).",
     response_class=StreamingResponse,
     responses=error_responses(401, 404),

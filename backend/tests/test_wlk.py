@@ -11,7 +11,16 @@ from sqlmodel import Session, select
 from app import wlk, worker
 from app.config import get_settings
 from app.db import get_engine
-from app.models import Job, JobKind, JobStatus, Meeting, MeetingStatus, Segment, Speaker
+from app.models import (
+    Job,
+    JobKind,
+    JobStatus,
+    Meeting,
+    MeetingStatus,
+    Segment,
+    Speaker,
+    utcnow,
+)
 
 SAMPLE = Path(__file__).parent / "fixtures" / "sample_speech.wav"
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
@@ -179,3 +188,43 @@ async def test_silent_wlk_after_eof_times_out_instead_of_hanging(fake, monkeypat
             await wlk.transcribe([SAMPLE], noop)
     finally:
         fake.hold.set()
+
+
+@needs_ffmpeg
+async def test_empty_transcript_is_rerequested_once_wlk_answers(client, fake):
+    fake.empty_sessions = 1  # WLK's first answer is empty, the second is fine
+    mid = upload_and_finish(client)
+
+    await worker.run_job(worker.claim())
+
+    assert fake.sessions == 2
+    with Session(get_engine()) as s:
+        assert len(s.exec(select(Segment).where(Segment.meeting_id == mid)).all()) == 3
+
+
+@needs_ffmpeg
+async def test_permanently_empty_transcript_fails_with_no_speech_message(client, fake):
+    fake.empty_sessions = 10**6
+    mid = upload_and_finish(client)
+    for _ in range(get_settings().job_max_attempts):
+        with Session(get_engine()) as s:  # skip the backoff between attempts
+            for j in s.exec(select(Job)).all():
+                j.run_after = utcnow()
+                s.add(j)
+            s.commit()
+        await worker.run_job(worker.claim())
+
+    with Session(get_engine()) as s:
+        meeting = s.get(Meeting, mid)
+        assert meeting.status == MeetingStatus.failed
+        assert meeting.error == worker.NO_SPEECH_MESSAGE
+        assert s.exec(select(Segment)).all() == []
+    assert fake.sessions == get_settings().job_max_attempts * (worker.SUSPECT_RERUNS + 1)
+
+
+def test_suspicious_means_empty_or_cut_off_on_long_audio():
+    seg = lambda end: wlk.Segment(0, end, "A", "x")  # noqa: E731
+    assert worker._suspicious(wlk.Transcript([], 10, None))
+    assert not worker._suspicious(wlk.Transcript([seg(5)], 10, None))
+    assert worker._suspicious(wlk.Transcript([seg(100)], 600, None))
+    assert not worker._suspicious(wlk.Transcript([seg(500)], 600, None))

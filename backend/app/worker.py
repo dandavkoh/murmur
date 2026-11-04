@@ -39,6 +39,20 @@ BACKOFF_BASE_S = 30  # run_after = now + BACKOFF_BASE_S * 2**attempts
 PROGRESS_EVENT_INTERVAL_S = 0.5
 ERROR_MAX_LEN = 500
 FAILED_MESSAGE = "Die Verarbeitung ist fehlgeschlagen. Bitte versuche es erneut."
+NO_SPEECH_MESSAGE = "Im Audio wurde keine Sprache erkannt."
+# WLK sometimes answers a valid session with an empty or cut-off transcript (seen in the backend05
+# spike; the same file works on the next call), so such a result is re-requested right away.
+SUSPECT_RERUNS = 2
+SUSPECT_MIN_DURATION_S = 120  # coverage is only judged on audio at least this long
+SUSPECT_MIN_COVERAGE = 0.5  # transcript must reach this fraction of the audio length
+
+
+class JobError(Exception):
+    """Failure with a German text for the user, shown once the job has used up its attempts."""
+
+    def __init__(self, user_message: str, detail: str = "") -> None:
+        super().__init__(detail or user_message)
+        self.user_message = user_message
 
 
 @dataclass(frozen=True)
@@ -136,7 +150,9 @@ def claim() -> JobInfo | None:
     return JobInfo(*row) if row else None
 
 
-def _register_failure(db: Session, job: Job, error: str) -> dict[str, Any]:
+def _register_failure(
+    db: Session, job: Job, error: str, user_message: str = FAILED_MESSAGE
+) -> dict[str, Any]:
     """Count one failed/interrupted attempt: requeue with backoff or give up. Caller commits.
 
     Returns the meeting fields to write.
@@ -146,7 +162,7 @@ def _register_failure(db: Session, job: Job, error: str) -> dict[str, Any]:
     if job.attempts >= get_settings().job_max_attempts:
         job.status = JobStatus.failed
         job.finished_at = utcnow()
-        return {"status": MeetingStatus.failed, "error": FAILED_MESSAGE, "status_detail": None}
+        return {"status": MeetingStatus.failed, "error": user_message, "status_detail": None}
     delay = BACKOFF_BASE_S * 2**job.attempts
     job.status = JobStatus.queued
     job.run_after = utcnow() + timedelta(seconds=delay)
@@ -157,12 +173,14 @@ def _register_failure(db: Session, job: Job, error: str) -> dict[str, Any]:
     }
 
 
-def _fail(job_id: int, error: str) -> tuple[str, dict[str, Any]] | None:
+def _fail(
+    job_id: int, error: str, user_message: str = FAILED_MESSAGE
+) -> tuple[str, dict[str, Any]] | None:
     with Session(get_engine()) as db:
         job = db.get(Job, job_id)
         if job is None:  # the meeting (and its jobs) was deleted while the job ran
             return None
-        fields = _register_failure(db, job, error)
+        fields = _register_failure(db, job, error, user_message)
         db.add(job)
         db.commit()
         return job.meeting_id, fields
@@ -228,7 +246,10 @@ async def run_job(job: JobInfo) -> None:
         raise
     except Exception as exc:
         logger.exception("Job %s (%s) failed", job.id, job.kind)
-        failure = await asyncio.to_thread(_fail, job.id, f"{type(exc).__name__}: {exc}")
+        failure = await asyncio.to_thread(
+            _fail, job.id, f"{type(exc).__name__}: {exc}",
+            getattr(exc, "user_message", FAILED_MESSAGE),
+        )  # fmt: skip
         if failure is not None:
             await set_meeting(failure[0], **failure[1])
     else:
@@ -318,6 +339,28 @@ def _save_transcript(meeting_id: str, result: wlk.Transcript) -> None:
         db.commit()
 
 
+def _suspicious(result: wlk.Transcript) -> bool:
+    if not result.segments:
+        return True
+    covered = result.segments[-1].end_s / result.duration_s if result.duration_s else 1.0
+    return result.duration_s >= SUSPECT_MIN_DURATION_S and covered < SUSPECT_MIN_COVERAGE
+
+
+async def _transcribe_checked(files: list, on_progress: wlk.OnProgress, meeting_id: str):  # noqa: ANN202
+    """Transcribe; re-request an empty/cut-off result, accept a partial one after the last rerun."""
+    for run in range(SUSPECT_RERUNS + 1):
+        result = await wlk.transcribe(files, on_progress)
+        if not _suspicious(result):
+            return result
+        logger.warning(
+            "Meeting %s: suspicious transcript (%d segments for %.0f s), run %d of %d",
+            meeting_id, len(result.segments), result.duration_s, run + 1, SUSPECT_RERUNS + 1,
+        )  # fmt: skip
+    if not result.segments:
+        raise JobError(NO_SPEECH_MESSAGE, "WLK returned no speech")
+    return result  # partial but non-empty: better than failing a meeting that has text
+
+
 @handler(JobKind.transcribe)
 async def transcribe_job(job: JobInfo) -> None:
     files = await asyncio.to_thread(_audio_files, job.meeting_id)
@@ -338,7 +381,7 @@ async def transcribe_job(job: JobInfo) -> None:
             done_s / fed_s if fed_s else 0.0, f"Transkribiere {_clock(done_s)} / {_clock(fed_s)}"
         )
 
-    result = await wlk.transcribe(files, on_progress)
+    result = await _transcribe_checked(files, on_progress, job.meeting_id)
     await asyncio.to_thread(_save_transcript, job.meeting_id, result)
     await set_meeting(
         job.meeting_id,

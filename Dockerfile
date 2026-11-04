@@ -17,4 +17,4 @@ COPY backend/ ./
 
 EXPOSE 8000
 # Exactly one worker: queue and event broadcaster live in-process (architecture.md §2.2).
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "5"]

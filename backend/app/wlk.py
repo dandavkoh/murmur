@@ -4,10 +4,12 @@ Verified in the backend05 spike (docs/architecture.md §14):
 - WLK decodes the stream itself, so we send WebM/Opus (16 kHz mono from ffmpeg); raw PCM and a WAV
   stream are NOT understood (zero lines). The audio position we have sent is read from ffmpeg's
   `-progress` output.
-- Feeding unthrottled overloads the server (close code 1011, backpressure timeout 30 s), so the
-  feed is flow-controlled: audio is only sent while WLK's backlog (`remaining_time_*` in every
-  message, plus what we sent since) stays below LEAD_S. The end of the committed lines is NOT a
-  usable signal: it does not advance during long stretches without text.
+- Feeding unthrottled overloads the server (close code 1011, "keepalive ping timeout": WLK's
+  event loop is blocked by decoding). With real speech 4x realtime and 2x realtime both gave the
+  same transcript quality as the batch endpoint; unthrottled and 20x runs died. WLK's own backlog
+  report (`remaining_time_*`) stays at 0 under load and the end of the committed lines does not
+  advance during silence, so neither is a usable brake on its own. The feed is therefore capped
+  by wall clock (MAX_FEED_SPEED) and additionally paused while the reported backlog is high.
 - Every server message carries the FULL list of committed `lines`; the last one is the result.
 """
 
@@ -16,6 +18,7 @@ import contextlib
 import json
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,7 +32,8 @@ logger = logging.getLogger(__name__)
 
 OPUS_BITRATE = "32k"
 CHUNK_BYTES = 4096  # per WebSocket frame (~1 s of 32 kbit/s audio)
-LEAD_S = 120  # maximum backlog (seconds of audio) WLK may have queued before we pause the feed
+MAX_FEED_SPEED = 4.0  # the feed never runs faster than this multiple of realtime (see docstring)
+LEAD_S = 30  # head start / maximum reported backlog in seconds of audio
 STALL_TIMEOUT_S = 300  # no message from WLK for this long while we wait = give up
 DRAIN_TIMEOUT_S = 1800  # after the last byte: WLK finishes the remaining audio
 SILENCE_SPEAKER = -2  # WLK's marker for a pause
@@ -120,7 +124,11 @@ async def _feed(
     progress: asyncio.Event,
 ) -> None:
     """Send audio while the lead over the transcribed end is below LEAD_S."""
+    started = time.monotonic()
     while chunk := await stdout.read(CHUNK_BYTES):
+        ahead_s = state.fed_s - ((time.monotonic() - started) * MAX_FEED_SPEED + LEAD_S)
+        if ahead_s > 0:  # wall-clock cap: WLK's own backlog report is not reliable
+            await asyncio.sleep(ahead_s / MAX_FEED_SPEED)
         while state.lag_s >= LEAD_S:
             progress.clear()
             try:

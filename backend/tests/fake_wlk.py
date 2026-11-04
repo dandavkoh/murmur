@@ -31,6 +31,7 @@ class FakeWLK:
         self.sessions = 0
         self.hold = threading.Event()  # tests clear it to keep a session open (kill tests)
         self.hold.set()
+        self.empty_sessions = 0  # the first N sessions end without any line (flaky WLK)
         self.fail = False  # answer the first audio frame with an error and close
         self.queries: list[dict[str, str]] = []
 
@@ -57,9 +58,11 @@ class FakeWLK:
                         await ws.send_json({"type": "error", "error": "boom"})
                         await ws.close(code=1011)
                         return
-                    await ws.send_json({"lines": self.lines[:1], "buffer_transcription": "x"})
+                    first = [] if self.sessions <= self.empty_sessions else self.lines[:1]
+                    await ws.send_json({"lines": first, "buffer_transcription": "x"})
                 await asyncio.to_thread(self.hold.wait)
-                await ws.send_json({"lines": self.lines, "buffer_transcription": ""})
+                lines = [] if self.sessions <= self.empty_sessions else self.lines
+                await ws.send_json({"lines": lines, "buffer_transcription": ""})
                 await ws.send_json({"type": "ready_to_stop"})
                 await ws.close(code=1000)
             except WebSocketDisconnect:

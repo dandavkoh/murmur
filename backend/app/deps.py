@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends, Request
+from fastapi.security import APIKeyCookie, HTTPBearer
 from sqlmodel import Session, select
 
 from app import auth
@@ -58,7 +59,27 @@ def _user_from_cookie(db: Session, cookie: str) -> User:
     return user
 
 
-def current_user(request: Request, db: SessionDep) -> User:
+# Only here so OpenAPI lists both schemes; the actual check is in `current_user` (auto_error off).
+_bearer_scheme = HTTPBearer(
+    scheme_name="BearerAuth",
+    bearerFormat="mur_<token>",
+    description="Personal API token from `POST /me/tokens`: `Authorization: Bearer mur_...`",
+    auto_error=False,
+)
+_cookie_scheme = APIKeyCookie(
+    name=auth.SESSION_COOKIE,
+    scheme_name="CookieAuth",
+    description="Session cookie set by `POST /auth/login` (browsers)",
+    auto_error=False,
+)
+
+
+def current_user(
+    request: Request,
+    db: SessionDep,
+    _bearer: Annotated[object, Depends(_bearer_scheme)] = None,
+    _cookie: Annotated[object, Depends(_cookie_scheme)] = None,
+) -> User:
     """Session cookie OR `Authorization: Bearer mur_...`; 401 otherwise."""
     scheme, _, credentials = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() == "bearer" and credentials.strip():

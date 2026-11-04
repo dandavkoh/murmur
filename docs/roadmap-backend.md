@@ -300,19 +300,32 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## backend10 – Aufbewahrung, Betrieb, Feinschliff
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Produktionsreifes Backend-Image.
 
-- [ ] `app/retention.py`: stündlicher Task nach architecture.md §10 (`AUDIO_RETENTION_DAYS`)
-- [ ] `GET /health?deep=1` prüft DB, WLK und LLM (mit Timeouts)
-- [ ] Fehlertexte für den User verständlich (`meeting.error` auf Deutsch, Details nur im Log)
-- [ ] Request-Größenlimits, Timeouts, sauberes Shutdown-Verhalten (laufende Jobs werden beim nächsten Start fortgesetzt)
-- [ ] OpenAPI vollständig (Response-Modelle, Tags, Beschreibungen, Fehlercodes, `BearerAuth`-Schema), damit das Frontend und externe Clients Typen generieren können
-- [ ] `docs/api.md`: kurze Anleitung für externe Clients (Token anlegen, Upload-Ablauf, Status-Polling/SSE, Fehlercodes) inkl. Beispielskript `scripts/upload.sh`
-- [ ] Backup-Hinweis + Skript `scripts/backup.sh` (sqlite `.backup` + `audio/`)
-- [ ] Dockerfile final (non-root User, Healthcheck), `compose.yaml` mit Caddy (`Caddyfile`), Profil `asr` für WLK aus Submodul
-- [ ] `compose.dev.yaml` (Backend mit Reload + Mount)
+- [x] `app/retention.py`: stündlicher Task nach architecture.md §10 (`AUDIO_RETENTION_DAYS`)
+- [x] `GET /health?deep=1` prüft DB, WLK und LLM (mit Timeouts)
+- [x] Fehlertexte für den User verständlich (`meeting.error` auf Deutsch, Details nur im Log)
+- [x] Request-Größenlimits, Timeouts, sauberes Shutdown-Verhalten (laufende Jobs werden beim nächsten Start fortgesetzt)
+- [x] OpenAPI vollständig (Response-Modelle, Tags, Beschreibungen, Fehlercodes, `BearerAuth`-Schema), damit das Frontend und externe Clients Typen generieren können
+- [x] `docs/api.md`: kurze Anleitung für externe Clients (Token anlegen, Upload-Ablauf, Status-Polling/SSE, Fehlercodes) inkl. Beispielskript `scripts/upload.sh`
+- [x] Backup-Hinweis + Skript `scripts/backup.sh` (sqlite `.backup` + `audio/`)
+- [x] Dockerfile final (non-root User, Healthcheck), `compose.yaml` mit Caddy (`Caddyfile`), Profil `asr` für WLK aus Submodul
+- [x] `compose.dev.yaml` (Backend mit Reload + Mount)
 
 **Akzeptanz:** `cp .env.example .env && docker compose up --build` auf frischem Rechner; der komplette API-Flow (Login → Upload → Summary → PDF) per `curl` funktioniert über `https://PUBLIC_HOST`.
 
-**Notizen:** –
+**Notizen:**
+
+- `app/retention.py`: stündlicher Task (erster Lauf beim Start), löscht `audio/<id>/` von Meetings mit Status `done` **oder** `failed`, deren `finished_at` älter als `AUDIO_RETENTION_DAYS` ist, und setzt `audio_deleted_at`. `0` = nie. Bei `failed` antwortet `retry` danach mit 410 `audio_deleted` (war schon so). Tests: `test_retention_health.py`.
+- `GET /health?deep=1`: DB (`SELECT 1`), WLK (`GET WLK_BASE_URL`) und LLM (`GET LLM_API_BASE/models`), je 3 s, parallel; „erreichbar“ = jede Antwort unter 500. Antwort `{"status","checks"}`, bei einem Fehler **503** `degraded`. Ohne `deep` bleibt es `{"status":"ok"}`.
+- Fehlertexte: `meeting.error` war schon deutsch und generisch (Details nur im Log), keine Änderung nötig. Nicht angefasst: Sprache pro Nutzer (siehe architecture.md §14, offener Punkt).
+- Limits/Shutdown: JSON-Anfragen über 1 MB → 413 `body_too_large` (ASGI-Middleware, prüft `Content-Length`; `# ponytail:` im Code) und zusätzlich im `Caddyfile`; Audio-Chunks (PUT) sind nur durch `MAX_UPLOAD_MB` pro Meeting begrenzt (war schon so). Shutdown: `stop_grace_period: 15s`, laufende Jobs werden zurückgestellt und beim Start fortgesetzt (backend05, Prozess-Kill-Test).
+- OpenAPI: Security-Schemata `BearerAuth` (HTTP bearer) und `CookieAuth` über `current_user`, Beschreibung und Tag-Texte an der App, Version 1.0.0. `tests/test_openapi.py` prüft für **jede** Operation Summary, Tag, Security, 401 (bzw. 404 bei Meeting-Routen) und ein Response-Modell (Ausnahme: 204 und die Streams audio/pdf/SSE).
+- `docs/api.md`, `scripts/upload.sh` (curl+jq, Single-Chunk, Polling, gibt das Protokoll aus), `scripts/backup.sh` (SQLite-`.backup` im Container, Tar mit `audio/` und `pdf/`).
+- Image: non-root `murmur` (uid 10001), `HEALTHCHECK`, `/data` im Image dem Nutzer zugeordnet. Dabei einen Fehler behoben: die apt-Zeile im Dockerfile enthielt ein wörtliches `
+` (backend09), die Pango-Libs wurden nie installiert. `compose.yaml`: `app` (nur `expose`), `caddy` (`Caddyfile`: TLS laut `CADDY_TLS`, `flush_interval -1` für SSE), Profil `asr` (WLK aus dem Submodul, GPU). `compose.dev.yaml`: Reload, Port 8000, `./data`.
+- **Abweichung:** Kein `frontend`-Service in `compose.dev.yaml` und keine Frontend-Stage im Dockerfile, denn `frontend/` enthält noch keinen Code; kommt mit `frontend01`. Das Dockerfile bleibt dafür vorbereitet (`# ponytail:`).
+- **Geprüft** (in einer Kopie außerhalb des Repos mit `.env` im Dev-Auth-Modus, echtes WLK und LLM im Firmennetz): `docker compose up` → `app` healthy, läuft als uid 10001, Caddy mit interner CA; per `curl -k` über HTTPS: Login → Token → `scripts/upload.sh` mit `tts_meeting.ogg` → Status bis `done` → Protokoll (korrekt, mit Namen und Belegen) → `summary.pdf` (200, `%PDF`) → Audio (200). Ein 3-s-Sample ohne Sprache endete wie vorgesehen mit `failed` und deutscher Meldung. `scripts/backup.sh` erzeugt ein Tar mit `murmur.db`, `audio/`, `pdf/`. Windows: Tests grün (siehe unten), `ruff check` und `ruff format --check` sauber.
+- **Nicht geprüft:** das Profil `asr` (keine GPU/kein Build des WLK-Images), `compose.dev.yaml` mit Reload, Restore aus dem Backup, ein Lauf von `AUDIO_RETENTION_DAYS` im Container (nur Unit-Test), Zertifikat statt `internal` (`CADDY_TLS=/certs/…`), Caddys Größenlimit (Konfiguration übernommen, nicht mit großer Anfrage getestet).
+- Bekannt: `tests/test_live.py::test_snapshot_is_replayed_to_a_new_sse_client` schlägt unter Linux/Docker schon auf `HEAD` vor dieser Phase fehl (backend09-Notiz) und wurde nicht angefasst.

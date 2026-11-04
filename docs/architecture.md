@@ -307,9 +307,10 @@ Bewusst weggelassen: Webhooks/Callbacks bei Fertigstellung (Polling und SSE reic
   - `caddy`: Ports 80/443, `Caddyfile` mit `{$PUBLIC_HOST}` und `tls {$CADDY_TLS:internal}`. HTTPS ist Pflicht, weil Browser das Mikrofon nur in einem sicheren Kontext freigeben.
   - Profil `asr`: `whisperlivekit`, gebaut aus `external/WhisperLiveKit`, mit GPU. Nur nötig, wenn WLK nicht separat läuft.
 - **`compose.dev.yaml`** (Override):
-  - `app` mit gemountetem Quellcode und `fastapi dev`
-  - zusätzlich `frontend` (Vite-Devserver mit HMR)
-- **Backup:** `murmur.db` (per `sqlite3 .backup`) und `audio/` sichern.
+  - `app` mit gemountetem Quellcode und uvicorn `--reload`, Port 8000 direkt, Daten in `./data`
+  - zusätzlich `frontend` (Vite-Devserver mit HMR), sobald das Frontend existiert (`frontend01`)
+- **Image:** läuft als unprivilegierter Nutzer `murmur` (uid 10001), `HEALTHCHECK` auf `/api/health`; `/data` gehört diesem Nutzer. `app` veröffentlicht keinen Port, nur Caddy ist von außen erreichbar.
+- **Backup:** `scripts/backup.sh` sichert `murmur.db` (per SQLite-`.backup`-API im laufenden Betrieb), `audio/` und `pdf/` als Tar.
 
 ## 12. Konfiguration (`.env`)
 
@@ -419,3 +420,4 @@ murmur/
 | 2026-11-04 | Zusammenfassung: Single-Pass oder Map (60 % des Budgets, 2 min Überlappung, max. 25 % der Chunk-Tokens) → Reduce, hierarchisch in Gruppen von ≥ 2 Abschnitten; `due` und `owner` werden im Code gegen den zitierten Text geprüft; jede Version wird neu gespeichert, die Mail geht nur bei Version 1 | backend08: Qualitätscheck mit echtem LLM zeigte erfundene Präzision („Ende November“ → „30. November“) und abgeschnittene Reduce-Antworten bei 4096 Ausgabe-Tokens |
 | 2026-11-04 | PDF-Cache per Inhalts-Hash statt Invalidierung; `email`-Jobs fassen den Meeting-Status nie an; manueller Versand synchron mit Fehlercodes | backend09: Sprecher-Umbenennung, Titel und Template ändern das PDF, und ein fehlgeschlagener Mailjob hätte ein fertiges Meeting auf `failed`/`queued` gesetzt |
 | 2026-11-04 | Frontend ist von Anfang an i18n-fähig (`en` + `de`, i18next); API-Fehler werden im Frontend über `detail.code` übersetzt, `message` bleibt deutscher Fallback. **Offen:** `meeting.error`/`status_detail` sowie Mail und PDF sind noch deutsch; Lösung später per Fehlercodes im Meeting und einer Sprache pro Nutzer (`Accept-Language`/Profil) | Nutzerwunsch vor Start des Frontends; Rückbau später wäre teurer als Einbau |
+| 2026-11-04 | Audio-Retention löscht `done` **und** `failed` Meetings; `GET /health?deep=1` antwortet 503, wenn DB/WLK/LLM fehlt; Größenlimit für Nicht-Chunk-Anfragen (1 MB) per ASGI-Middleware und Caddy; OpenAPI führt `BearerAuth` und `CookieAuth` als Security-Schemata | backend10: ein fehlgeschlagenes Meeting, dessen Audio weg ist, antwortet auf `retry` bereits mit 410 `audio_deleted`; ein Load-Balancer-Healthcheck braucht einen Statuscode statt Body-Auswertung |

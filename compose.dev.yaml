@@ -1,0 +1,14 @@
+# Dev override: docker compose -f compose.yaml -f compose.dev.yaml up --build
+# Backend with reload and mounted sources, data in ./data. Reachable directly on :8000
+# (no TLS; the microphone works on localhost only).
+# ponytail: no frontend service yet; frontend01 adds the Vite dev server (port 5173).
+services:
+  app:
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/tests:/app/tests
+      - ./data:/data
+    user: root  # the bind-mounted ./data belongs to the host user
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/app"]

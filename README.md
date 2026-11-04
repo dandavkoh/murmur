@@ -54,7 +54,7 @@ nano .env            # mindestens: PUBLIC_HOST, SESSION_SECRET, LDAP_APP_PASSWOR
 docker compose up --build
 ```
 
-Danach `https://<PUBLIC_HOST>` öffnen, mit dem Windows-Konto anmelden und auf dem Handy „Zum Home-Bildschirm hinzufügen“ wählen.
+Danach läuft die API unter `https://<PUBLIC_HOST>/api` (Doku: `/docs`, Health: `/api/health?deep=1`). Die PWA selbst folgt mit den Frontend-Phasen; sobald sie im Image steckt, genügt `https://<PUBLIC_HOST>` im Browser, Anmeldung mit dem Windows-Konto und auf dem Handy „Zum Home-Bildschirm hinzufügen“.
 
 **Warum HTTPS?** Browser geben das Mikrofon nur über HTTPS frei. Der mitgelieferte Caddy-Proxy erzeugt per Default ein Zertifikat mit eigener CA (`CADDY_TLS=internal`). Damit Smartphones dem Zertifikat vertrauen, die Root-CA einmalig installieren:
 
@@ -70,7 +70,7 @@ Die Datei dann auf iOS/Android als vertrauenswürdiges Zertifikat installieren. 
 docker compose --profile asr up --build
 ```
 
-Dann `WLK_BASE_URL=http://whisperlivekit:8000` setzen.
+Dann `WLK_BASE_URL=http://whisperlivekit:8000` setzen. Das Profil baut WhisperLiveKit aus dem Submodul (`git submodule update --init`), startet es mit `--model medium --diarization` und legt die Modelle im Volume `hf-cache` ab.
 
 ### Konfiguration
 
@@ -101,8 +101,10 @@ LLM_API_KEY=...
 
 ### Betrieb
 
-- **Daten** liegen im Volume `murmur-data` (`/data`): `murmur.db` und `audio/`.
-- **Backup**: `scripts/backup.sh` (SQLite-Online-Backup + Audio).
+- **Daten** liegen im Volume `murmur-data` (`/data`): `murmur.db`, `audio/` und `pdf/` (PDF-Cache). Der Container läuft als unprivilegierter Nutzer (uid 10001).
+- **Backup**: `scripts/backup.sh [Zielordner]` schreibt ein Tar mit konsistentem SQLite-Snapshot (`.backup`, läuft im laufenden Betrieb), `audio/` und `pdf/`. Wiederherstellen: App stoppen, Tar in das Volume entpacken, App starten.
+- **Aufbewahrung**: Ein stündlicher Task löscht Audiodateien fertiger Meetings nach `AUDIO_RETENTION_DAYS` (Transkript und Protokoll bleiben).
+- **Herunterfahren**: Laufende Jobs werden zurückgestellt und beim nächsten Start von vorn fortgesetzt.
 - **Update**: `git pull --recurse-submodules && docker compose up --build -d`. Datenbank-Migrationen laufen automatisch.
 - **Logs**: `docker compose logs -f app`
 - **Health**: `https://<PUBLIC_HOST>/api/health?deep=1`
@@ -115,7 +117,7 @@ Die PWA ist nur ein Client. Jedes Tool kann Audio einreichen und Protokolle abho
 2. Das Token im Header `Authorization: Bearer mur_…` mitsenden. Das Tool handelt dann als du: Meetings landen in deiner Übersicht, Mails gehen an dich.
 3. Ablauf: `POST /api/meetings` → `PUT …/parts/0/chunks/0` (Datei) → `POST …/finish`. Danach den Status über `GET /api/meetings/{id}` abfragen (oder `…/events` per SSE) und am Ende `GET …/summary` bzw. `…/summary.pdf` abholen.
 
-Interaktive Doku: `https://<PUBLIC_HOST>/docs`. Details und Beispielskript: [docs/architecture.md §8.1](docs/architecture.md#81-externe-clients--api-tokens) bzw. `docs/api.md` (ab backend10).
+Interaktive Doku: `https://<PUBLIC_HOST>/docs`. Ausführliche Anleitung (Chunk-Protokoll, SSE, Fehlercodes): [docs/api.md](docs/api.md). Fertiges Beispielskript: [`scripts/upload.sh`](scripts/upload.sh).
 
 ---
 
@@ -204,9 +206,9 @@ Wer lokal kein Python/Node/ffmpeg/WeasyPrint installieren will:
 docker compose -f compose.yaml -f compose.dev.yaml up --build
 ```
 
-- Backend mit Auto-Reload (Quellcode gemountet): `http://localhost:8000`
-- Frontend-Vite mit HMR: `http://localhost:5173`
+- Backend mit Auto-Reload (`backend/app` gemountet): `http://localhost:8000` (ohne Caddy/TLS, das Mikrofon geht nur auf `localhost`)
 - Daten in `./data`
+- Ein Vite-Devserver mit HMR kommt mit den Frontend-Phasen
 
 Tests im Container:
 
@@ -233,7 +235,9 @@ In den Tests werden externe Dienste gefakt (LDAP-Mock, Fake-WhisperLiveKit, LLM-
 ├─ external/WhisperLiveKit   Git-Submodul (Referenz / optionales Self-Hosting)
 ├─ Dockerfile            ein Image: Frontend-Build + Backend
 ├─ compose.yaml          app + caddy (+ Profil asr)
-├─ compose.dev.yaml      Dev-Overrides (Reload/HMR)
+├─ compose.dev.yaml      Dev-Overrides (Reload)
+├─ Caddyfile             HTTPS-Proxy (TLS, SSE, Größenlimit)
+├─ scripts/              upload.sh (API-Beispiel), backup.sh
 └─ .env.example          Konfigurationsvorlage
 ```
 

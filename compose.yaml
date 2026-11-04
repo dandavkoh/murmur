@@ -4,16 +4,49 @@ services:
     env_file: .env
     environment:
       DATA_DIR: /data
-    ports:
-      - "8000:8000"
+      DATABASE_URL: sqlite:////data/murmur.db
+    expose:
+      - "8000"
     volumes:
       - murmur-data:/data
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
+    stop_grace_period: 15s  # running jobs are re-queued on shutdown and resumed at the next start
+
+  caddy:
+    image: caddy:2
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-murmur.manner.local}
+      CADDY_TLS: ${CADDY_TLS:-internal}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+  # Optional self-hosted WhisperLiveKit (NVIDIA GPU): docker compose --profile asr up --build
+  # then set WLK_BASE_URL=http://whisperlivekit:8000. Source: Git submodule, not modified.
+  whisperlivekit:
+    profiles: ["asr"]
+    build:
+      context: external/WhisperLiveKit
+      dockerfile: Dockerfile
+    gpus: all
+    command: ["--model", "medium", "--diarization"]
+    volumes:
+      - hf-cache:/root/.cache/huggingface/hub
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    restart: unless-stopped
 
 volumes:
   murmur-data:
+  caddy-data:
+  caddy-config:
+  hf-cache:

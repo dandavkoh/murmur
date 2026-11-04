@@ -1,0 +1,17 @@
+# HTTPS is mandatory: browsers only grant the microphone in a secure context.
+# CADDY_TLS: "internal" (Caddy's own CA) or "/certs/cert.pem /certs/key.pem"
+{$PUBLIC_HOST} {
+	tls {$CADDY_TLS:internal}
+	encode zstd gzip
+
+	# Everything except audio chunks (PUT) is small JSON; the app enforces MAX_UPLOAD_MB per meeting.
+	@json not method PUT
+	request_body @json {
+		max_size 1MB
+	}
+
+	# flush_interval -1: Server-Sent Events must not be buffered.
+	reverse_proxy app:8000 {
+		flush_interval -1
+	}
+}

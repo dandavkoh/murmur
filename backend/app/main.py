@@ -6,13 +6,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import live
 from app.config import get_settings
 from app.db import run_migrations
 from app.errors import install_error_handlers
 from app.logging_setup import setup_logging
+from app.retention import running_retention
 from app.routes import auth as auth_routes
 from app.routes import directory as directory_routes
 from app.routes import me as me_routes
@@ -23,13 +25,30 @@ from app.routes import system as system_routes
 from app.worker import running_workers
 
 STATIC_DIR = Path(__file__).parent / "static"
+MAX_JSON_BODY_BYTES = 1024 * 1024  # everything except audio chunk PUTs is small JSON
+
+API_DESCRIPTION = """Meeting minutes from audio: record or upload, then get the transcript,
+speakers and a fact-based protocol.
+
+**Authentication:** `Authorization: Bearer mur_...` (personal token from `POST /me/tokens`) or the
+session cookie from `POST /auth/login`. Both are equivalent; a token acts as its owner.
+
+**Errors** always look like `{"detail": {"code": "meeting_not_found", "message": "..."}}`:
+`code` is stable and meant for machines, `message` is German text for people. Foreign meetings
+are reported as 404, never 403.
+"""
+
+TAGS = [
+    {"name": "auth", "description": "Login with the Windows account (session cookie)."},
+    {"name": "me", "description": "Own settings and personal API tokens."},
+    {"name": "meetings", "description": "Create meetings, chunked audio ingest, status, audio."},
+    {"name": "speakers", "description": "Speaker labels, name suggestions and assignment."},
+    {"name": "summary", "description": "Protocol versions, PDF export and e-mail delivery."},
+    {"name": "directory", "description": "Active Directory name search for speaker assignment."},
+    {"name": "system", "description": "Health check and public feature flags."},
+]
 
 api = APIRouter(prefix="/api")
-
-
-@api.get("/health", summary="Liveness check", tags=["system"])
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
 
 
 for _router in (
@@ -60,14 +79,50 @@ def _mount_spa(app: FastAPI, static_dir: Path) -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     run_migrations()
-    async with running_workers(), live.running_live():
+    async with running_workers(), live.running_live(), running_retention():
         yield
+
+
+class _LimitJsonBodies:
+    """413 for non-chunk requests that announce a body over MAX_JSON_BODY_BYTES.
+
+    ponytail: trusts Content-Length (Caddy rejects chunked request bodies of unknown size on
+    this path only via its own limit); upgrade path: count bytes while receiving.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["method"] != "PUT":
+            headers = dict(scope["headers"])
+            try:
+                length = int(headers.get(b"content-length", 0))
+            except ValueError:
+                length = 0
+            if length > MAX_JSON_BODY_BYTES:
+                response = JSONResponse(
+                    {"detail": {"code": "body_too_large", "message": "Die Anfrage ist zu groß."}},
+                    status_code=413,
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 def create_app(static_dir: Path = STATIC_DIR) -> FastAPI:
     settings = get_settings()
     setup_logging(settings.log_level)
-    app = FastAPI(title="Murmur", openapi_url="/openapi.json", docs_url="/docs", lifespan=lifespan)
+    app = FastAPI(
+        title="Murmur",
+        version="1.0.0",
+        description=API_DESCRIPTION,
+        openapi_tags=TAGS,
+        openapi_url="/openapi.json",
+        docs_url="/docs",
+        lifespan=lifespan,
+    )
+    app.add_middleware(_LimitJsonBodies)
     install_error_handlers(app)
     app.include_router(api)
     if settings.auth_mode == "dev":

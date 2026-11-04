@@ -9,22 +9,28 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## backend01 – Projekt-Skeleton & Tooling
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Lauffähiges, leeres FastAPI-Backend mit Config, Tests, Lint und Docker-Basis.
 
-- [ ] Git-Submodul prüfen bzw. anlegen: `git submodule add https://github.com/QuentinFuxa/WhisperLiveKit external/WhisperLiveKit`
-- [ ] `backend/pyproject.toml` mit uv (Python 3.13). Deps: `fastapi[standard]`, `pydantic-settings`. Dev-Deps: `pytest`, `pytest-asyncio`, `ruff`.
-- [ ] `app/main.py` (App-Factory, `/api` Router, `GET /api/health`), `app/config.py` (`Settings` per pydantic-settings, **alle** Variablen aus architecture.md §12, Validierung von Pflichtfeldern)
-- [ ] `.env.example` im Repo-Root: vollständig und kommentiert, gruppiert wie architecture.md §12. LDAP-Werte als Beispiel, **Passwörter leer**.
-- [ ] Statisches Ausliefern von `app/static` mit SPA-Fallback (wenn das Verzeichnis existiert)
-- [ ] Logging-Setup (`LOG_LEVEL`, strukturierte einzeilige Logs)
-- [ ] `ruff` Config (lint + format), `pytest` Config, erster Test für `/api/health`
-- [ ] `Dockerfile` (Root, Multi-Stage vorbereitet; Frontend-Stage darf noch fehlen bzw. optional sein), `compose.yaml` mit Service `app` + Volume `murmur-data`
-- [ ] `.vscode/`: `extensions.json`, `settings.json` (Ruff als Python-Formatter, Interpreter `backend/.venv`), `launch.json` („Backend: FastAPI“ mit debugpy), `tasks.json`
+- [x] Git-Submodul prüfen bzw. anlegen: `git submodule add https://github.com/QuentinFuxa/WhisperLiveKit external/WhisperLiveKit`
+- [x] `backend/pyproject.toml` mit uv (Python 3.13). Deps: `fastapi[standard]`, `pydantic-settings`. Dev-Deps: `pytest`, `pytest-asyncio`, `ruff`.
+- [x] `app/main.py` (App-Factory, `/api` Router, `GET /api/health`), `app/config.py` (`Settings` per pydantic-settings, **alle** Variablen aus architecture.md §12, Validierung von Pflichtfeldern)
+- [x] `.env.example` im Repo-Root: vollständig und kommentiert, gruppiert wie architecture.md §12. LDAP-Werte als Beispiel, **Passwörter leer**.
+- [x] Statisches Ausliefern von `app/static` mit SPA-Fallback (wenn das Verzeichnis existiert)
+- [x] Logging-Setup (`LOG_LEVEL`, strukturierte einzeilige Logs)
+- [x] `ruff` Config (lint + format), `pytest` Config, erster Test für `/api/health`
+- [x] `Dockerfile` (Root, Multi-Stage vorbereitet; Frontend-Stage darf noch fehlen bzw. optional sein), `compose.yaml` mit Service `app` + Volume `murmur-data`
+- [x] `.vscode/`: `extensions.json`, `settings.json` (Ruff als Python-Formatter, Interpreter `backend/.venv`), `launch.json` („Backend: FastAPI“ mit debugpy), `tasks.json`
 
 **Akzeptanz:** `cd backend && uv run fastapi dev app/main.py` startet; `uv run pytest` und `uv run ruff check` sind grün; `docker compose up --build` liefert `GET /api/health` → `200`.
 
-**Notizen:** –
+**Notizen:**
+- Submodul `external/WhisperLiveKit` war bereits vorhanden (v0.2.26-108), nichts angelegt.
+- `.env.example` enthält alle Variablen aus §12; Pflicht: `SESSION_SECRET` (min. 32 Zeichen), bei `AUTH_MODE=ldap` zusätzlich `LDAP_APP_PASSWORD`, bei `dev` `DEV_USERS`. Fehlende Werte beenden den Start mit klarer Meldung. Leere Werte in `.env` gelten als „nicht gesetzt“ (`env_ignore_empty`).
+- Zusätzlich zu `app/config.py`: `app/logging_setup.py`. SPA-Fallback ist per Test abgedeckt (inkl. Path-Traversal und `/api/*` → 404).
+- Dockerfile: bewusst ohne Frontend-Stage und ohne ffmpeg/WeasyPrint-Libs (kommen mit frontend bzw. backend04/09). `.dockerignore` ergänzt.
+- Compose-Test: Host-Port 8000 war lokal belegt, geprüft über Override auf 8099 → `GET /api/health` 200. Caddy folgt später.
+- `.vscode/settings.json` nutzt den Windows-Interpreterpfad `backend/.venv/Scripts/python.exe` (Linux/macOS: `bin/python`).
 
 ---
 

@@ -32,6 +32,7 @@ app/
   deps.py        current_user, owned_meeting  ← jede Meeting-Route nutzt owned_meeting
   auth.py        LDAP/Dev-Auth, Session-JWT
   storage.py     Dateipfade & Chunk-Append unter DATA_DIR
+  media.py       ffprobe/ffmpeg (Dauer, Parts zusammenfügen), nur create_subprocess_exec
   events.py      In-Process-Broadcaster für SSE
   worker.py      DB-Job-Queue, Job-Handler-Registry
   wlk.py         WhisperLiveKit-Client (WS/HTTP) + ffmpeg

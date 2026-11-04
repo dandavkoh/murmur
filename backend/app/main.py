@@ -15,6 +15,8 @@ from app.logging_setup import setup_logging
 from app.routes import auth as auth_routes
 from app.routes import directory as directory_routes
 from app.routes import me as me_routes
+from app.routes import meetings as meetings_routes
+from app.routes import system as system_routes
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -26,7 +28,13 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-for _router in (auth_routes.router, me_routes.router, directory_routes.router):
+for _router in (
+    auth_routes.router,
+    me_routes.router,
+    meetings_routes.router,
+    directory_routes.router,
+    system_routes.router,
+):
     api.include_router(_router)
 
 

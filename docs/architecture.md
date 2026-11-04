@@ -72,9 +72,9 @@ Grenze: ein Schreiber zur Zeit. Upgrade-Pfad: Postgres über die SQLAlchemy-URL 
 /data/
   murmur.db
   audio/<meeting_id>/
-    part-000.webm        # Rohdaten, Chunks in Reihenfolge angehängt
+    part-000.webm        # Rohdaten, Chunks in Reihenfolge angehängt (Endung aus MIME, auch bei Upload)
     part-001.webm        # weiterer Part nach Unterbrechung
-    upload.<ext>         # bei Datei-Upload (= Part 0)
+    merged.m4a           # Cache für GET /audio bei mehreren Parts
   pdf/<meeting_id>-v<summary_version>.pdf   # Cache, jederzeit neu erzeugbar
 ```
 
@@ -136,7 +136,7 @@ Fremde oder unbekannte Meeting-IDs ergeben **immer 404**, nie 403, damit sich ke
 **Chunk-Protokoll:**
 - `seq == next_seq`: Der Server hängt den Chunk an und antwortet `200 {next_seq}`.
 - `seq < next_seq`: bereits vorhanden, `200` ohne Änderung (idempotent).
-- `seq > next_seq`: `409 {next_seq}`. Der Client sendet ab `next_seq` neu.
+- `seq > next_seq`: `409` mit `detail.next_seq` (Code `chunk_out_of_order`). Der Client sendet ab `next_seq` neu.
 
 Datei-Uploads nutzen dasselbe Protokoll mit 5-MB-Slices. Dadurch sind große Uploads automatisch wiederaufnehmbar. Ein einfacher Client darf eine Datei bis `MAX_UPLOAD_MB` auch als einzigen Chunk (`seq=0`) senden.
 
@@ -404,4 +404,5 @@ murmur/
 | 2026-11-04 | Sprecher-Platzhalter `@A` im LLM-Output | Umbenennen ohne neuen LLM-Lauf |
 | 2026-11-04 | API ist öffentlicher Vertrag; persönliche Bearer-Tokens zusätzlich zum Cookie | Externe Clients (z. B. Raspberry Pi im Besprechungsraum) ohne neue Rechtewelt |
 | 2026-11-04 | Token-Abgleich gegen AD und Session-Cookies: AD-Abgleich höchstens alle 24 h, fail-closed (503) | Ausgeschiedene Mitarbeiter verlieren Zugriff binnen 24 h |
+| 2026-11-04 | Chunk-409 liefert `next_seq` in `detail`; Parts heißen immer `part-NNN.<ext>`; Mehrfach-Parts werden zu `merged.m4a` (AAC) zusammengefügt | backend04: einheitliches Fehlerformat, eine Pfadlogik, überall abspielbar |
 | _offen_ | WLK-WS-Protokoll & Langzeitverhalten | Spike in `backend05` |

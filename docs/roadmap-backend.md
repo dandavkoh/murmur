@@ -100,21 +100,32 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## backend04 – Meetings-API & Audio-Ingest
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Meetings anlegen, Audio per Chunk-Protokoll empfangen (live & Upload), verwalten.
 
-- [ ] `POST /meetings`, `GET /meetings` (Cursor-Pagination, Suche `q` über Titel), `GET/PATCH/DELETE /meetings/{id}`
-- [ ] Chunk-Protokoll nach architecture.md §4: `GET /parts/{part}`, `PUT /parts/{part}/chunks/{seq}` (idempotent, 409 mit `next_seq`). Neuer Part schließt den vorherigen.
-- [ ] `POST /meetings/{id}/finish`: Parts schließen, `duration_s` per `ffprobe` bestimmen, Job `transcribe` einreihen, Status `queued`
-- [ ] `GET /meetings/{id}/audio` mit HTTP-Range (für mehrere Parts: on demand per ffmpeg zu einer Datei zusammenfügen und cachen)
-- [ ] `GET /config` (Feature-Flags)
-- [ ] Löschen entfernt DB-Zeilen + Dateien
-- [ ] **Ownership-Testmatrix:** Für jede Meeting-Route bekommt User B für Meetings von A eine 404
-- [ ] Tests: Chunk-Reihenfolge, Duplikat, Lücke → 409, Größenlimit, zwei Parts
+- [x] `POST /meetings`, `GET /meetings` (Cursor-Pagination, Suche `q` über Titel), `GET/PATCH/DELETE /meetings/{id}`
+- [x] Chunk-Protokoll nach architecture.md §4: `GET /parts/{part}`, `PUT /parts/{part}/chunks/{seq}` (idempotent, 409 mit `next_seq`). Neuer Part schließt den vorherigen.
+- [x] `POST /meetings/{id}/finish`: Parts schließen, `duration_s` per `ffprobe` bestimmen, Job `transcribe` einreihen, Status `queued`
+- [x] `GET /meetings/{id}/audio` mit HTTP-Range (für mehrere Parts: on demand per ffmpeg zu einer Datei zusammenfügen und cachen)
+- [x] `GET /config` (Feature-Flags)
+- [x] Löschen entfernt DB-Zeilen + Dateien
+- [x] **Ownership-Testmatrix:** Für jede Meeting-Route bekommt User B für Meetings von A eine 404
+- [x] Tests: Chunk-Reihenfolge, Duplikat, Lücke → 409, Größenlimit, zwei Parts
 
 **Akzeptanz:** Mit `curl` und einem API-Token lässt sich eine WAV-Datei in Slices **und** als einzelner Chunk hochladen und abschließen (Ablauf aus architecture.md §8.1); Meeting steht auf `queued`; Ownership-Matrix grün (mit Cookie und Token).
 
-**Notizen:** –
+**Notizen:**
+- Chunk-409 trägt `next_seq` in `detail` (neben `code`/`message`); `ApiError` hat dafür ein optionales `extra`. Fehlercode `chunk_out_of_order`.
+- Weitere Fehlercodes: `meeting_not_open` (409, nach finish), `part_closed` (409), `part_not_found` (404, Part-Index nur bestehend oder höchster+1), `empty_chunk` (422), `upload_too_large` (413), `no_audio`/`audio_unreadable` (422), `audio_not_ready` (409), `audio_deleted` (410), `media_tool_missing` (503).
+- Alle Parts liegen als `part-NNN.<ext>` (Ext aus MIME), auch bei Datei-Upload (architecture.md §2.4 nannte `upload.<ext>`). `POST /meetings` legt Part 0 mit der MIME an, neue Parts erben sie.
+- Chunk-Body wird gestreamt (`storage.append_stream`) und bei Fehler/Abbruch auf die DB-Größe zurückgekürzt; pro Part serialisiert ein In-Process-Lock parallele PUTs.
+- `finish` ist idempotent. Liefert `ffprobe` keine Dauer (typisch bei MediaRecorder-WebM), bleibt `duration_s` leer; backend05 setzt sie nach der Normalisierung.
+- Mehrere Parts: `merged.m4a` (AAC 64k, ffmpeg `concat`-Filter) wird beim ersten `GET /audio` erzeugt und gecacht. Audio ist erst nach `finish` abrufbar.
+- `tests/fixtures/sample_speech.wav` existierte nicht: synthetisches 3-s-Signal (16 kHz mono), **kein echtes Sprachsample**; für backend05 durch eine echte Aufnahme ersetzen.
+- Dockerfile installiert jetzt ffmpeg. Lokal wurde ffmpeg per `winget install Gyan.FFmpeg` nachinstalliert; die Merge-Tests werden ohne ffmpeg übersprungen, die übrigen nutzen dann einen WAV-Header-Stub für ffprobe.
+- Geprüft: curl-Ablauf aus §8.1 gegen laufenden Server (Token, Einzel-Chunk und 40-kB-Slices, Duplikat 200, Lücke 409, finish → `queued`, Range 206, fremder User 404). `ruff check`, `ruff format --check`, `pytest` grün (84 Tests).
+
+
 
 ---
 

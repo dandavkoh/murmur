@@ -131,32 +131,42 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## backend05 – Job-Worker & Transkriptions-Pipeline
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Neustart-sicherer Worker, der gespeichertes Audio über WhisperLiveKit transkribiert.
 
-- [ ] **Spike zuerst** (Ergebnis in architecture.md §14 eintragen): WLK-Code in `external/WhisperLiveKit` lesen und gegen `WLK_BASE_URL` testen.
+- [x] **Spike zuerst** (Ergebnis in architecture.md §14 eintragen): WLK-Code in `external/WhisperLiveKit` lesen und gegen `WLK_BASE_URL` testen.
   - Eingabeformat am `/asr`-WS (webm/opus vs. PCM), Endesignal, Form der `lines`/Sprecher-IDs, Sprachparameter
   - Verhalten bei 1–4 h Audio und bei schneller-als-Echtzeit-Einspeisung
   - Vergleich mit `POST /v1/audio/transcriptions` (`diarized_json`)
   - Entscheidung WS vs. Batch dokumentieren
-- [ ] `app/worker.py`:
+- [x] `app/worker.py`:
   - asyncio-Loop im Lifespan, `WORKER_CONCURRENCY`
   - Job-Claim atomar (`UPDATE … WHERE status='queued' … RETURNING`)
   - Retry mit Backoff, `JOB_MAX_ATTEMPTS`
   - beim Start `running` → `queued`
   - `POST /meetings/{id}/retry`
-- [ ] `app/events.py`: In-Process-Broadcaster (pro Meeting `asyncio.Queue`s); `GET /meetings/{id}/events` als SSE mit initialem Status-Event und Heartbeat
-- [ ] `app/wlk.py`:
+- [x] `app/events.py`: In-Process-Broadcaster (pro Meeting `asyncio.Queue`s); `GET /meetings/{id}/events` als SSE mit initialem Status-Event und Heartbeat
+- [x] `app/wlk.py`:
   - ffmpeg-Subprocess (Parts zusammenfügen, normalisieren) → Stream zu WLK
   - Ergebnisse sammeln, Labels auf `A`, `B` … normalisieren
   - Segmente speichern, Fortschritt (`progress`, `status_detail`) melden
-- [ ] Job-Kette: `transcribe` → reiht `speakers` ein (Stub bis backend07)
-- [ ] `tests/fake_wlk.py`: minimaler Fake-WLK-Server (WS + Batch) für Tests
-- [ ] Tests: Pipeline gegen Fake-WLK, Worker-Neustart mitten im Job, Retry/Failed
+- [x] Job-Kette: `transcribe` → reiht `speakers` ein (Stub bis backend07)
+- [x] `tests/fake_wlk.py`: minimaler Fake-WLK-Server (WS + Batch) für Tests
+- [x] Tests: Pipeline gegen Fake-WLK, Worker-Neustart mitten im Job, Retry/Failed
 
 **Akzeptanz:** Hochgeladene `sample_speech.wav` landet als Segmente mit Sprechern in der DB; ein Kill des Prozesses während der Transkription führt nach Neustart zu einem erfolgreichen Abschluss.
 
-**Notizen:** –
+**Notizen:**
+- **Spike-Ergebnis** (Details und Begründung in architecture.md §14): WS `/asr` mit Flusskontrolle gewählt, Eingabe **WebM/Opus** (PCM und WAV-Stream liefern 0 Zeilen), ungebremster 1-h-Feed bricht nach ~37 s mit 1011 ab. Batch-Endpunkt: 1 h in 441 s, aber stilles Abschneiden bei einem 30-min-Schnitt. Testaudio war wiederholtes Windows-TTS (2 Stimmen), **kein echtes Meeting**; Laufzeit/Stabilität sind belastbar, Texttreue und Sprecherqualität bei langen echten Aufnahmen **noch nicht**. Gegenprüfung mit einer echten 30–60-min-Aufnahme **offen und vor Produktivbetrieb nötig**: die 1-h-Testdatei lief über WS stabil in 91 s, ergab aber nur 8 statt ~280 Segmente (Batch: 280); WS vs. Batch auf Texttreue vergleichen, ggf. auf Batch umstellen.
+- Fortschritt: ffmpeg `-progress` liefert die gesendete Position; `progress = transkribiert / gesendet`, die Gesamtdauer ist erst am Ende bekannt (`meeting.duration_s` wird dann gesetzt, auch bei MediaRecorder-WebM ohne Dauer).
+- `transcribe` ersetzt Segmente/Sprecher transaktional (idempotent bei Neustart/Retry) und reiht `speakers` ein. Der `speakers`-Handler ist ein **Stub** (setzt das Meeting auf `done`); backend07/08 ersetzen ihn und hängen `summarize` an.
+- `WORKER_ENABLED` (neu, `.env.example`, §12) schaltet den Worker ab; die Tests nutzen das. Poll-Intervall 2 s.
+- SSE: `GET /meetings/{id}/events` sendet erst einen `status`-Snapshot, dann `status`-Events und alle 15 s einen Kommentar-Heartbeat; `live`-Events folgen in backend06.
+- `POST /meetings/{id}/retry`: nur bei `failed` (sonst 409 `not_failed`), `audio_deleted` → 410.
+- `websockets` ist jetzt explizite Dependency.
+- Geprüft: Pipeline gegen Fake-WLK, **Prozess-Kill** (`tests/test_worker_kill.py`: echter uvicorn-Subprozess, harter Kill mitten in der WLK-Session, Neustart → `done`, `attempts=1`), Live-Lauf gegen `mai.manner.local:9020` mit 33-s-TTS (4 Segmente, Sprecher A/B, Dauer 33 s).
+- `tests/fixtures/tts_meeting.ogg`: 33-s-Zweisprecher-TTS für manuelle WLK-Checks (`sample_speech.wav` bleibt das 3-s-Signal, auf dem die Meetings-Tests aufbauen).
+
 
 ---
 

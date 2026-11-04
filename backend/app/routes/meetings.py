@@ -2,22 +2,28 @@
 
 import asyncio
 import base64
+import json
 import weakref
+from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import update
 from sqlmodel import Session, col, or_, select
 
 from app import media, storage
+from app.db import get_engine
 from app.deps import CurrentUser, OwnedMeeting, SessionDep
 from app.errors import ApiError, error_responses
+from app.events import broadcaster
 from app.models import (
     AudioPart,
     Job,
     JobKind,
+    JobStatus,
     Meeting,
     MeetingSource,
     MeetingStatus,
@@ -27,6 +33,7 @@ from app.models import (
 router = APIRouter(prefix="/meetings", tags=["meetings"])
 
 OPEN_STATUSES = (MeetingStatus.recording, MeetingStatus.uploading)
+SSE_HEARTBEAT_S = 15
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 MAX_TITLE_LEN = 200
@@ -366,3 +373,104 @@ async def get_audio(meeting: OwnedMeeting, db: SessionDep) -> FileResponse:
         except media.MediaError as exc:
             raise ApiError("audio_unreadable", "Die Audiodatei ist nicht lesbar.", 422) from exc
     return FileResponse(merged, media_type="audio/mp4")
+
+
+# --- retry & events -----------------------------------------------------------------------
+
+
+@router.post(
+    "/{meeting_id}/retry",
+    summary="Retry a failed meeting",
+    description="Re-queues the failed job (attempts reset). Only valid when `status` is `failed`.",
+    response_model=MeetingOut,
+    responses=error_responses(401, 404, 409, 410),
+)
+async def retry_meeting(meeting: OwnedMeeting, db: SessionDep) -> Meeting:
+    not_failed = ApiError(
+        "not_failed", "Nur fehlgeschlagene Meetings können wiederholt werden.", 409
+    )
+    if meeting.status != MeetingStatus.failed:
+        raise not_failed
+    if meeting.audio_deleted_at is not None:
+        raise ApiError("audio_deleted", "Das Audio wurde gelöscht.", 410)
+    # compare-and-set: of two concurrent retries only one wins (no duplicate jobs)
+    won = db.execute(
+        update(Meeting)
+        .where(Meeting.id == meeting.id, Meeting.status == MeetingStatus.failed)  # type: ignore[arg-type]
+        .values(status=MeetingStatus.queued)
+    )
+    if won.rowcount != 1:  # type: ignore[attr-defined]
+        db.rollback()
+        raise not_failed
+    job = db.exec(
+        select(Job)
+        .where(Job.meeting_id == meeting.id, Job.status == JobStatus.failed)
+        .order_by(col(Job.id).desc())
+    ).first()
+    if job is None:  # failed without a failed job row: start over from the beginning
+        db.add(Job(meeting_id=meeting.id, kind=JobKind.transcribe))
+    else:
+        job.status, job.attempts, job.error, job.run_after = JobStatus.queued, 0, None, utcnow()
+        db.add(job)
+    meeting.status = MeetingStatus.queued
+    meeting.status_detail = "In der Warteschlange"
+    meeting.progress, meeting.error = 0.0, None
+    db.add(meeting)
+    db.commit()
+    db.refresh(meeting)
+    broadcaster.publish(meeting.id, "status", _status_payload(meeting))
+    return meeting
+
+
+def _status_payload(m: Meeting) -> dict:
+    return {
+        "status": m.status,
+        "progress": m.progress,
+        "status_detail": m.status_detail,
+        "error": m.error,
+    }
+
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
+
+
+def _read_status(meeting_id: str) -> dict | None:
+    with Session(get_engine()) as db:  # own short session: streams must not pin a connection
+        meeting = db.get(Meeting, meeting_id)
+        return _status_payload(meeting) if meeting else None
+
+
+async def event_stream(meeting_id: str) -> AsyncIterator[str]:
+    """Snapshot `status` event, then every broadcast event; a comment line keeps proxies awake."""
+    with broadcaster.subscribe(meeting_id) as queue:  # subscribe first: no event can fall in a gap
+        initial = await asyncio.to_thread(_read_status, meeting_id)
+        if initial is None:
+            return
+        yield _sse("status", initial)
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), SSE_HEARTBEAT_S)
+            except TimeoutError:
+                yield ": ping\n\n"
+                continue
+            yield _sse(event["event"], event["data"])
+
+
+@router.get(
+    "/{meeting_id}/events",
+    summary="Server-sent events: status, progress, live transcript",
+    description="`text/event-stream`. Events: `status` (`status`, `progress`, `status_detail`, "
+    "`error`; sent first as snapshot, then on every change), `live` (live transcript). "
+    "Works with cookie and bearer token (use fetch streaming for the latter).",
+    response_class=StreamingResponse,
+    responses=error_responses(401, 404),
+)
+async def meeting_events(meeting: OwnedMeeting, db: SessionDep) -> StreamingResponse:
+    meeting_id = meeting.id
+    db.close()  # the stream runs for hours: do not pin a pooled DB connection
+    return StreamingResponse(
+        event_stream(meeting_id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

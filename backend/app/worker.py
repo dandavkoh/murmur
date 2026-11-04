@@ -1,0 +1,355 @@
+"""DB-backed job queue and its worker loop (docs/architecture.md §7).
+
+Restart-safe: a job found `running` at startup was interrupted by a crash/kill and goes back to
+`queued` (counting as one attempt); handlers must therefore be idempotent and start from scratch.
+"""
+
+import asyncio
+import contextlib
+import logging
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import delete, update
+from sqlmodel import Session, col, select
+
+from app import storage, wlk
+from app.config import get_settings
+from app.db import get_engine
+from app.events import broadcaster
+from app.models import (
+    AudioPart,
+    Job,
+    JobKind,
+    JobStatus,
+    Meeting,
+    MeetingStatus,
+    Segment,
+    Speaker,
+    utcnow,
+)
+
+logger = logging.getLogger(__name__)
+
+POLL_INTERVAL_S = 2.0
+BACKOFF_BASE_S = 30  # run_after = now + BACKOFF_BASE_S * 2**attempts
+PROGRESS_EVENT_INTERVAL_S = 0.5
+ERROR_MAX_LEN = 500
+FAILED_MESSAGE = "Die Verarbeitung ist fehlgeschlagen. Bitte versuche es erneut."
+
+
+@dataclass(frozen=True)
+class JobInfo:
+    id: int
+    meeting_id: str
+    kind: JobKind
+    attempts: int
+
+
+Handler = Callable[[JobInfo], Awaitable[None]]
+HANDLERS: dict[JobKind, Handler] = {}
+
+
+def handler(kind: JobKind) -> Callable[[Handler], Handler]:
+    def register(fn: Handler) -> Handler:
+        HANDLERS[kind] = fn
+        return fn
+
+    return register
+
+
+# --- meeting status + events ----------------------------------------------------------------
+
+
+def _write_meeting(meeting_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    with Session(get_engine()) as db:
+        meeting = db.get(Meeting, meeting_id)
+        if meeting is None:  # deleted while the job was running
+            return None
+        for key, value in fields.items():
+            setattr(meeting, key, value)
+        db.add(meeting)
+        db.commit()
+        return {
+            "status": meeting.status,
+            "progress": meeting.progress,
+            "status_detail": meeting.status_detail,
+            "error": meeting.error,
+        }
+
+
+async def set_meeting(meeting_id: str, **fields: Any) -> None:
+    """Persist meeting fields and broadcast the new state as SSE `status` event."""
+    payload = await asyncio.to_thread(_write_meeting, meeting_id, fields)
+    if payload is not None:
+        broadcaster.publish(meeting_id, "status", payload)
+
+
+class ProgressReporter:
+    """Throttled `progress` + `status_detail` updates for a running job."""
+
+    def __init__(self, meeting_id: str) -> None:
+        self._meeting_id = meeting_id
+        self._last = 0.0
+
+    async def __call__(self, progress: float, detail: str) -> None:
+        now = time.monotonic()
+        if now - self._last < PROGRESS_EVENT_INTERVAL_S:
+            return
+        self._last = now
+        await set_meeting(
+            self._meeting_id, progress=min(max(progress, 0.0), 1.0), status_detail=detail
+        )
+
+
+# --- queue operations (sync, own short transactions) ---------------------------------------
+
+
+def enqueue(db: Session, meeting_id: str, kind: JobKind) -> Job:
+    job = Job(meeting_id=meeting_id, kind=kind)
+    db.add(job)
+    return job
+
+
+def claim() -> JobInfo | None:
+    """Atomically move the oldest due `queued` job to `running` (UPDATE ... RETURNING)."""
+    now = utcnow()
+    oldest_due = (
+        select(Job.id)
+        .where(Job.status == JobStatus.queued, Job.run_after <= now)
+        .order_by(Job.run_after, Job.id)  # type: ignore[arg-type]
+        .limit(1)
+        .scalar_subquery()
+    )
+    stmt = (
+        update(Job)
+        .where(Job.id == oldest_due, Job.status == JobStatus.queued)  # type: ignore[arg-type]
+        .values(status=JobStatus.running, started_at=now)
+        .returning(Job.id, Job.meeting_id, Job.kind, Job.attempts)
+    )
+    with Session(get_engine()) as db:
+        row = db.execute(stmt).first()
+        db.commit()
+    return JobInfo(*row) if row else None
+
+
+def _register_failure(db: Session, job: Job, error: str) -> dict[str, Any]:
+    """Count one failed/interrupted attempt: requeue with backoff or give up. Caller commits.
+
+    Returns the meeting fields to write.
+    """
+    job.attempts += 1
+    job.error = error[:ERROR_MAX_LEN]
+    if job.attempts >= get_settings().job_max_attempts:
+        job.status = JobStatus.failed
+        job.finished_at = utcnow()
+        return {"status": MeetingStatus.failed, "error": FAILED_MESSAGE, "status_detail": None}
+    delay = BACKOFF_BASE_S * 2**job.attempts
+    job.status = JobStatus.queued
+    job.run_after = utcnow() + timedelta(seconds=delay)
+    return {
+        "status": MeetingStatus.queued,
+        "progress": 0.0,
+        "status_detail": f"Neuer Versuch in {delay} s",
+    }
+
+
+def _fail(job_id: int, error: str) -> tuple[str, dict[str, Any]] | None:
+    with Session(get_engine()) as db:
+        job = db.get(Job, job_id)
+        if job is None:  # the meeting (and its jobs) was deleted while the job ran
+            return None
+        fields = _register_failure(db, job, error)
+        db.add(job)
+        db.commit()
+        return job.meeting_id, fields
+
+
+def _complete(job_id: int) -> None:
+    with Session(get_engine()) as db:
+        job = db.get(Job, job_id)
+        if job is not None:
+            job.status = JobStatus.done
+            job.finished_at = utcnow()
+            db.add(job)
+            db.commit()
+
+
+def _requeue_without_penalty(job_id: int) -> None:
+    """Graceful shutdown: the job did not fail, it just did not finish."""
+    with Session(get_engine()) as db:
+        job = db.get(Job, job_id)
+        if job is not None and job.status == JobStatus.running:
+            job.status = JobStatus.queued
+            db.add(job)
+            meeting = db.get(Meeting, job.meeting_id)
+            if meeting is not None:
+                meeting.status = MeetingStatus.queued
+                meeting.status_detail = "In der Warteschlange"
+                meeting.progress = 0.0
+                db.add(meeting)
+            db.commit()
+
+
+def recover_interrupted() -> int:
+    """At startup: `running` jobs belong to a dead process. Requeue them (attempts += 1)."""
+    with Session(get_engine()) as db:
+        jobs = db.exec(select(Job).where(Job.status == JobStatus.running)).all()
+        for job in jobs:
+            fields = _register_failure(db, job, "interrupted by restart")
+            job.run_after = utcnow()  # a crash is not the job's fault: no backoff
+            if fields["status"] == MeetingStatus.queued:
+                fields["status_detail"] = "In der Warteschlange"
+            meeting = db.get(Meeting, job.meeting_id)
+            if meeting is not None:
+                for key, value in fields.items():
+                    setattr(meeting, key, value)
+                db.add(meeting)
+            db.add(job)
+            logger.warning("Job %s (%s) was interrupted: now %s", job.id, job.kind, job.status)
+        db.commit()
+        return len(jobs)
+
+
+# --- the loop -------------------------------------------------------------------------------
+
+
+async def run_job(job: JobInfo) -> None:
+    fn = HANDLERS.get(job.kind)
+    try:
+        if fn is None:
+            raise RuntimeError(f"no handler for job kind {job.kind}")
+        await fn(job)
+    except asyncio.CancelledError:
+        await asyncio.shield(asyncio.to_thread(_requeue_without_penalty, job.id))
+        raise
+    except Exception as exc:
+        logger.exception("Job %s (%s) failed", job.id, job.kind)
+        failure = await asyncio.to_thread(_fail, job.id, f"{type(exc).__name__}: {exc}")
+        if failure is not None:
+            await set_meeting(failure[0], **failure[1])
+    else:
+        await asyncio.to_thread(_complete, job.id)
+
+
+async def _loop() -> None:
+    while True:
+        try:
+            job = await asyncio.to_thread(claim)
+            if job is not None:
+                await run_job(job)
+                continue
+        except Exception:  # e.g. "database is locked": the loop must survive
+            logger.exception("Worker loop error")
+        await asyncio.sleep(POLL_INTERVAL_S)
+
+
+@contextlib.asynccontextmanager
+async def running_workers():  # noqa: ANN201
+    """Lifespan helper: recover interrupted jobs, run `WORKER_CONCURRENCY` loops, stop on exit."""
+    settings = get_settings()
+    if not settings.worker_enabled:
+        yield
+        return
+    recovered = await asyncio.to_thread(recover_interrupted)
+    if recovered:
+        logger.warning("Recovered %d interrupted job(s)", recovered)
+    tasks = [asyncio.create_task(_loop()) for _ in range(max(1, settings.worker_concurrency))]
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+# --- handlers --------------------------------------------------------------------------------
+
+
+def _clock(seconds: float) -> str:
+    s = int(seconds)
+    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+def _audio_files(meeting_id: str) -> list:
+    with Session(get_engine()) as db:
+        parts = db.exec(
+            select(AudioPart)
+            .where(AudioPart.meeting_id == meeting_id, AudioPart.bytes > 0)
+            .order_by(col(AudioPart.idx))
+        ).all()
+        return [storage.part_path(meeting_id, p.idx, storage.ext_for_mime(p.mime)) for p in parts]
+
+
+def _save_transcript(meeting_id: str, result: wlk.Transcript) -> None:
+    """Replace segments and speakers in one transaction (idempotent for restarts/retries)."""
+    with Session(get_engine()) as db:
+        db.execute(delete(Segment).where(Segment.meeting_id == meeting_id))  # type: ignore[arg-type]
+        db.execute(delete(Speaker).where(Speaker.meeting_id == meeting_id))  # type: ignore[arg-type]
+        db.execute(  # a crash after this commit reruns transcribe: no duplicate follow-up job
+            delete(Job).where(
+                Job.meeting_id == meeting_id,  # type: ignore[arg-type]
+                Job.kind == JobKind.speakers,  # type: ignore[arg-type]
+                Job.status.in_((JobStatus.queued, JobStatus.running)),  # type: ignore[attr-defined]
+            )
+        )
+        for idx, seg in enumerate(result.segments):
+            db.add(
+                Segment(
+                    meeting_id=meeting_id,
+                    idx=idx,
+                    start_s=seg.start_s,
+                    end_s=seg.end_s,
+                    speaker=seg.speaker,
+                    text=seg.text,
+                )  # fmt: skip
+            )
+        for label in sorted({s.speaker for s in result.segments}):
+            db.add(Speaker(meeting_id=meeting_id, label=label))
+        meeting = db.get(Meeting, meeting_id)
+        if meeting is not None:
+            meeting.duration_s = result.duration_s
+            meeting.language = result.language or meeting.language
+            db.add(meeting)
+        db.add(Job(meeting_id=meeting_id, kind=JobKind.speakers))
+        db.commit()
+
+
+@handler(JobKind.transcribe)
+async def transcribe_job(job: JobInfo) -> None:
+    files = await asyncio.to_thread(_audio_files, job.meeting_id)
+    if not files:
+        raise RuntimeError("no audio files")
+    await set_meeting(
+        job.meeting_id,
+        status=MeetingStatus.transcribing,
+        progress=0.0,
+        status_detail="Transkribiere 00:00:00",
+        error=None,
+    )
+    report = ProgressReporter(job.meeting_id)
+
+    async def on_progress(done_s: float, fed_s: float) -> None:
+        # the total is the audio fed so far; it only becomes final when the feed ends
+        await report(
+            done_s / fed_s if fed_s else 0.0, f"Transkribiere {_clock(done_s)} / {_clock(fed_s)}"
+        )
+
+    result = await wlk.transcribe(files, on_progress)
+    await asyncio.to_thread(_save_transcript, job.meeting_id, result)
+    await set_meeting(
+        job.meeting_id,
+        status=MeetingStatus.summarizing,
+        progress=0.0,
+        status_detail="Analysiere Sprecher",
+    )
+
+
+@handler(JobKind.speakers)
+async def speakers_job(job: JobInfo) -> None:
+    # ponytail: stub until backend07 (speaker suggestions) / backend08 (summary job); finishes the
+    # meeting right after the transcript so the pipeline is usable end to end meanwhile.
+    await set_meeting(job.meeting_id, status=MeetingStatus.done, progress=1.0, status_detail=None)

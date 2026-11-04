@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings",
     "pyjwt>=2.15.1",
     "sqlmodel>=0.0.48",
+    "websockets>=17.4",
 ]
 
 [dependency-groups]

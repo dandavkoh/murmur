@@ -154,11 +154,11 @@ WLK bietet zwei Schnittstellen:
 
 1. **Finale Transkription immer aus der gespeicherten Datei.** Die Datei auf `/data` ist die Quelle der Wahrheit. So bleiben Netzabbrüche, mehrere Parts und Uploads auf einem einzigen Pfad.
    - ffmpeg fügt alle Parts zusammen und normalisiert sie (16 kHz, mono).
-   - Das Ergebnis wird als Stream **über den WLK-WebSocket** eingespeist, mit Backpressure und so schnell, wie WLK verarbeitet.
+   - Das Ergebnis wird als **WebM/Opus-Stream** (16 kHz, mono, 32 kbit/s) **über den WLK-WebSocket** eingespeist. Die Einspeisung ist **flusskontrolliert**: Audio wird nur gesendet, solange es höchstens 120 s vor dem von WLK bereits transkribierten Ende liegt (WLK bricht bei ungebremstem Feed mit Close-Code 1011 ab, s. §14).
    - Vorteile: konstanter Speicherbedarf, Fortschrittsanzeige, **durchgängige Sprecher-Labels über Stunden** (beim Zerstückeln in Batch-Requests würde „A“ in jedem Stück jemand anderes sein).
 2. **Live-Vorschau** (nur `source=live`): Eingehende Chunks werden parallel an eine WLK-WebSocket-Session weitergereicht. Die Ergebnisse gehen per SSE an den Client, und ein Snapshot wird in `meeting.live_snapshot` gespeichert. Die Vorschau ist „nice to have“: Fällt sie aus, ändert das nichts am Endergebnis.
 3. **Optimierung (später, `REUSE_LIVE_TRANSCRIPT=true`):** Lief die Aufnahme lückenlos in **einem** Part und brach die WLK-Session nie ab, wird das Live-Ergebnis direkt final übernommen. Das spart die zweite GPU-Runde.
-4. **Spike zu Beginn von `backend05`:** Das exakte WS-Protokoll (Eingabeformat webm vs. PCM, Endesignal, Form der `lines`, Sprecher-IDs) sowie das Verhalten bei 2–4 h Audio und bei schneller als Echtzeit eingespeistem Audio werden am echten Server verifiziert. Ist der WS-Weg ungeeignet, wird auf den HTTP-Batch-Endpunkt ausgewichen. Das Ergebnis steht dann hier unter „Entscheidungen“.
+4. **Spike (`backend05`, Ergebnis in §14):** Der WS-Weg ist mit Flusskontrolle geeignet. Der HTTP-Batch-Endpunkt bleibt dokumentierter Fallback, falls der WS-Weg in der Praxis nicht trägt.
 
 Sprecher-Labels werden auf `A`, `B`, `C` … normalisiert, unabhängig davon, was WLK liefert.
 
@@ -345,6 +345,7 @@ Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend0
 | `LLM_TIMEOUT_SECONDS` | `600` | |
 | `LLM_EXTRA_BODY` | – | JSON, wird unverändert durchgereicht |
 | `SUMMARY_LANGUAGE` | `de` | |
+| `WORKER_ENABLED` | `true` | `false` = Job-Worker nicht starten (Tests/Skripte) |
 | `WORKER_CONCURRENCY` | `1` | |
 | `JOB_MAX_ATTEMPTS` | `3` | |
 | `AUDIO_RETENTION_DAYS` | `30` | `0` = nie |
@@ -405,4 +406,6 @@ murmur/
 | 2026-11-04 | API ist öffentlicher Vertrag; persönliche Bearer-Tokens zusätzlich zum Cookie | Externe Clients (z. B. Raspberry Pi im Besprechungsraum) ohne neue Rechtewelt |
 | 2026-11-04 | Token-Abgleich gegen AD und Session-Cookies: AD-Abgleich höchstens alle 24 h, fail-closed (503) | Ausgeschiedene Mitarbeiter verlieren Zugriff binnen 24 h |
 | 2026-11-04 | Chunk-409 liefert `next_seq` in `detail`; Parts heißen immer `part-NNN.<ext>`; Mehrfach-Parts werden zu `merged.m4a` (AAC) zusammengefügt | backend04: einheitliches Fehlerformat, eine Pfadlogik, überall abspielbar |
-| _offen_ | WLK-WS-Protokoll & Langzeitverhalten | Spike in `backend05` |
+| 2026-11-04 | WLK-Transport: WS `/asr` mit Flusskontrolle, Eingabe als **WebM/Opus** (nicht PCM, nicht WAV), Fortschritt aus `ffmpeg -progress`; Batch-Endpunkt nur Fallback | Spike backend05: der Server dekodiert selbst (`useAudioWorklet=false`); rohes PCM und ein WAV-Stream liefern **0 Zeilen**. Ungebremste Einspeisung von 1 h Audio endet nach ~37 s mit Close-Code 1011 (Backpressure-Timeout 30 s), kurze Dateien gehen auch ungebremst. Der Batch-Endpunkt schaffte 1 h in 441 s mit konsistenten Sprechern (A/B über 280 Segmente), lieferte bei einem 30-min-Schnitt aber still nur ~110 s Text (HTTP 200, reproduzierbar), hat keinen Fortschritt und hielt gelegentlich 500er direkt nach einer abgebrochenen WS-Session. Die Tests nutzten wiederholte TTS-Clips (kein echtes Meeting): Laufzeit/Stabilität sind belastbar, Texttreue bei langen echten Aufnahmen nicht. Mit Flusskontrolle über `remaining_time_*` (die Zeilen-Enden taugen nicht: sie rücken bei längerem Text-Leerlauf nicht vor) lief die 1-h-Datei stabil in 91 s (~40× Echtzeit) durch, lieferte über WS aber nur 8 Segmente (Batch: 280) – bei dem 10-min-Schnitt 0, wie auch der Batch-Endpunkt dort. Ob das am künstlichen Wiederholungsaudio liegt, ist ungeklärt. **Offen, vor produktivem Einsatz:** mit einer echten 30–60-min-Aufnahme WS gegen Batch auf Texttreue prüfen; bleibt WS schlechter, auf den Batch-Endpunkt (Fallback) umstellen |
+| 2026-11-04 | WLK-Zeilen: `speaker` ist int ab 1, `-2` = Pause (wird verworfen), jede Nachricht enthält **alle** committeten `lines`; Labels werden nach erstem Auftreten auf `A`, `B` … normalisiert | Spike backend05; Sprecher-Qualität der WS-Diarisierung war auf einem 33-s-Sample mit zwei Stimmen schwächer als im Batch-Endpunkt |
+| 2026-11-04 | Worker: Claim per `UPDATE … RETURNING`, `running` → `queued` mit `attempts += 1` ohne Backoff beim Start, Fehler → Backoff `30 s·2^attempts`; sauberes Herunterfahren stellt den Job ohne Versuchszähler zurück; `WORKER_ENABLED` schaltet den Worker ab | backend05; Prozess-Kill-Test mit echtem uvicorn-Subprozess |

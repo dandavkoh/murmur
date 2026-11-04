@@ -7,6 +7,7 @@ _TMP = Path(tempfile.mkdtemp(prefix="murmur-tests-"))
 os.environ.update(
     SESSION_SECRET="test-secret-test-secret-test-secret-1234",
     AUTH_MODE="dev",
+    WORKER_ENABLED="false",  # worker tests start it explicitly
     DEV_USERS="alice:alice,bob:bob",
     DATABASE_URL=f"sqlite:///{_TMP / 'test.db'}",
     DATA_DIR=str(_TMP / "data"),

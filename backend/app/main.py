@@ -17,6 +17,7 @@ from app.routes import directory as directory_routes
 from app.routes import me as me_routes
 from app.routes import meetings as meetings_routes
 from app.routes import system as system_routes
+from app.worker import running_workers
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -54,7 +55,8 @@ def _mount_spa(app: FastAPI, static_dir: Path) -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     run_migrations()
-    yield
+    async with running_workers():
+        yield
 
 
 def create_app(static_dir: Path = STATIC_DIR) -> FastAPI:

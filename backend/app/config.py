@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     summary_language: str = "de"
 
     # --- Jobs, retention, uploads ---
+    worker_enabled: bool = True  # tests/one-off scripts switch the job worker off
     worker_concurrency: int = 1
     job_max_attempts: int = 3
     audio_retention_days: int = 30

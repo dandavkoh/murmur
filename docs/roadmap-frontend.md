@@ -11,30 +11,40 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## frontend01 – Projekt-Skeleton & PWA-Basis
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Lauffähige, installierbare PWA-Hülle mit API-Anbindung.
 
-- [ ] Vite + React 19 + TypeScript (strict) in `frontend/`. Tailwind CSS v4 (`@tailwindcss/vite`), Biome (lint+format), Vitest + Testing Library.
-- [ ] `vite-plugin-pwa`:
+- [x] Vite + React 19 + TypeScript (strict) in `frontend/`. Tailwind CSS v4 (`@tailwindcss/vite`), Biome (lint+format), Vitest + Testing Library.
+- [x] `vite-plugin-pwa`:
   - Manifest (Name „Murmur“, `display: standalone`, Theme-Farbe)
   - Icons (maskable), App-Shell-Precaching
   - `/api` ist **nie** gecacht
-- [ ] Vite-Proxy `/api` → `http://localhost:8000` (SSE-tauglich), optional HTTPS per `@vitejs/plugin-basic-ssl` bei `VITE_HTTPS=1` (für Tests am Handy)
-- [ ] `npm run gen:api`: `openapi-typescript` → `src/lib/api-types.ts`; dünner `fetch`-Wrapper `src/lib/api.ts` (Cookies, Fehler → typisierte Exceptions, 401 → Login)
-- [ ] TanStack Query Provider, React Router (Routen: `/login`, `/`, `/record`, `/upload`, `/m/:id`, `/settings`)
-- [ ] Fonts lokal via `@fontsource` (offline-fähig)
-- [ ] i18n-Grundlage:
+- [x] Vite-Proxy `/api` → `http://localhost:8000` (SSE-tauglich), optional HTTPS per `@vitejs/plugin-basic-ssl` bei `VITE_HTTPS=1` (für Tests am Handy)
+- [x] `npm run gen:api`: `openapi-typescript` → `src/lib/api-types.ts`; dünner `fetch`-Wrapper `src/lib/api.ts` (Cookies, Fehler → typisierte Exceptions, 401 → Login)
+- [x] TanStack Query Provider, React Router (Routen: `/login`, `/`, `/record`, `/upload`, `/m/:id`, `/settings`)
+- [x] Fonts lokal via `@fontsource` (offline-fähig)
+- [x] i18n-Grundlage:
   - `i18next` + `react-i18next`, `src/lib/i18n.ts` mit Spracherkennung (Speicher → `navigator.language` → `en`) und `<html lang>`
   - Kataloge `src/locales/en.json` + `de.json`, typisierte Schlüssel aus `en.json`
   - Vitest: `de.json` und `en.json` haben dieselben Schlüssel und Platzhalter
   - `lib/format.ts` für Datum/Zahl/Dauer über `Intl`
   - API-Fehler werden über `detail.code` → `errors.<code>` übersetzt, Fallback ist `message`
-- [ ] `.vscode` ergänzen: Biome, Tailwind IntelliSense, Launch „Frontend: Chrome“, Compound „Full Stack“
-- [ ] `compose.dev.yaml` um Service `frontend` (Vite mit HMR) erweitern
+- [x] `.vscode` ergänzen: Biome, Tailwind IntelliSense, Launch „Frontend: Chrome“, Compound „Full Stack“
+- [x] `compose.dev.yaml` um Service `frontend` (Vite mit HMR) erweitern
 
 **Akzeptanz:** `npm run dev` zeigt die App-Hülle; `npm run build` erzeugt eine PWA (Lighthouse „installable“); `npm run lint` und `npm test` sind grün.
 
-**Notizen:** –
+**Notizen:**
+- Versionen: Vite 8, React 19, Tailwind 4, Biome 2, Vitest 5. **TypeScript ist auf 5.x gepinnt**: `openapi-typescript` braucht die JS-API von TS 5 und stürzt mit TS 7 (native Compiler) ab. Aufheben, sobald `openapi-typescript` TS 7 unterstützt.
+- `npm audit` meldet 12 Funde (moderate/low) in Build-Tools (`workbox-build`, `openapi-typescript` → `glob`/`minimatch`/`deepmerge`). Nur Dev-/Build-Zeit, nichts davon landet im Bundle.
+- Service-Worker: Precache nur für die App-Hülle (`js, css, html, svg, png, woff2`), kein Runtime-Caching, `/api/*` ist von der Navigations-Fallback-Route ausgenommen. Es gibt keinen Offline-Modus für Daten.
+- Neu: `VITE_API_TARGET` (Proxy-Ziel, Default `:8000`), nötig im Docker-Dev und wenn `:8000` belegt ist (architecture.md §12). `gen:api` nutzt fest `:8000`; bei anderem Port `npx openapi-typescript http://localhost:<port>/openapi.json -o src/lib/api-types.ts`.
+- Dockerfile hat jetzt eine Node-Stage (Frontend-Build → `app/static`); `compose.dev.yaml` hat den Service `frontend` (Vite + HMR). Beides ungetestet, da Docker-Build hier nicht gelaufen ist.
+- Icons sind generierte Platzhalter (Aurora-Wellenform), Austausch gegen ein richtiges Logo möglich.
+- Nur die Tokens, die die Hülle braucht, sind in `styles/index.css`; das vollständige Design-System (Light-Theme, Radien, Schatten) folgt in frontend02.
+- Lighthouse „installable“ nicht gemessen; Manifest, Icons (inkl. maskable) und Service-Worker werden vom Build erzeugt.
+- Routen sind Stubs; `/login`-Redirect bei 401 ist verdrahtet (`setUnauthorizedHandler`), der Login-Screen folgt in frontend03.
+
 
 ---
 

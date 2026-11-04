@@ -364,6 +364,8 @@ Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend0
 | `SMTP_FROM` | `Murmur <murmur@manner.de>` | |
 | `PDF_INCLUDE_TRANSCRIPT` | `false` | |
 
+Nur für den Vite-Devserver (Shell-Umgebung, nicht `.env`): `VITE_API_TARGET` (Default `http://localhost:8000`, Ziel des `/api`-Proxys) und `VITE_HTTPS=1` (HTTPS im LAN, Test am Handy).
+
 ## 13. Repository-Struktur (Ziel)
 
 ```

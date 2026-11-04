@@ -1,0 +1,30 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+/* Minimal tokens for the shell; frontend02 adds the full design system (light theme, radii, shadows). */
+@theme {
+  --color-bg: #0b0b14;
+  --color-surface: #151522;
+  --color-border: #2a2a3d;
+  --color-text: #f3f2fa;
+  --color-muted: #9a98b0;
+  --color-primary: #8b5cf6;
+  --color-accent: #f472b6;
+  --color-warm: #fb923c;
+  --color-success: #34d399;
+  --color-danger: #f87171;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+}
+
+html {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+}

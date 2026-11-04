@@ -6,5 +6,6 @@
 **/.ruff_cache
 external
 frontend/node_modules
+frontend/dist
 docs
 data

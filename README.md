@@ -166,6 +166,7 @@ uv run fastapi dev app/main.py        # http://localhost:8000  (API-Doku: /docs)
 cd frontend
 npm install
 npm run dev                           # http://localhost:5173  (proxied /api → :8000)
+# Backend auf anderem Port? VITE_API_TARGET=http://localhost:8010 npm run dev
 ```
 
 **Am Handy testen** (Mikrofon braucht HTTPS):
@@ -208,7 +209,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build
 
 - Backend mit Auto-Reload (`backend/app` gemountet): `http://localhost:8000` (ohne Caddy/TLS, das Mikrofon geht nur auf `localhost`)
 - Daten in `./data`
-- Ein Vite-Devserver mit HMR kommt mit den Frontend-Phasen
+- Frontend: Vite-Devserver mit HMR auf `http://localhost:5173` (`/api` geht an den `app`-Service)
 
 Tests im Container:
 

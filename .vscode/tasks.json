@@ -33,6 +33,28 @@
       "problemMatcher": []
     },
     {
+      "label": "Frontend: test",
+      "type": "shell",
+      "command": "npm test",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Frontend: lint",
+      "type": "shell",
+      "command": "npm run lint && npm run typecheck",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Frontend: gen:api",
+      "type": "shell",
+      "command": "npm run gen:api",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "problemMatcher": []
+    },
+    {
       "label": "Docker: up",
       "type": "shell",
       "command": "docker compose up --build",

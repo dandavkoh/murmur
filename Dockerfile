@@ -1,6 +1,11 @@
 # Murmur app image (docs/architecture.md §11): one process, runs as a non-root user.
-# ponytail: no frontend build stage yet (frontend01+); then add a node stage that
-# builds frontend/dist and copy it to /app/app/static (main.py serves it when index.html exists).
+FROM node:24-alpine AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
 FROM python:3.13-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.10 /uv /usr/local/bin/uv
@@ -19,6 +24,8 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 
 COPY backend/ ./
+# main.py serves this directory when it contains index.html.
+COPY --from=frontend /frontend/dist ./app/static
 
 # A fresh named volume mounted on /data inherits this owner.
 USER murmur

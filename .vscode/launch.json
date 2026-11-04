@@ -17,6 +17,21 @@
       "module": "pytest",
       "cwd": "${workspaceFolder}/backend",
       "console": "integratedTerminal"
+    },
+    {
+      "name": "Frontend: Chrome",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend/src"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Full Stack",
+      "configurations": ["Backend: FastAPI", "Frontend: Chrome"],
+      "preLaunchTask": "Frontend: dev server",
+      "stopAll": true
     }
   ]
 }

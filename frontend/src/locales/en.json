@@ -1,0 +1,34 @@
+{
+  "app": {
+    "tagline": "Meetings, transcribed and summarised.",
+    "loading": "Loading…"
+  },
+  "nav": {
+    "home": "Meetings",
+    "record": "Record",
+    "upload": "Upload",
+    "settings": "Settings"
+  },
+  "pages": {
+    "login": "Sign in",
+    "home": "Your meetings",
+    "record": "Record a meeting",
+    "upload": "Upload audio",
+    "meeting": "Meeting",
+    "settings": "Settings",
+    "notFound": "Page not found"
+  },
+  "status": {
+    "api": "Backend",
+    "ok": "reachable",
+    "down": "not reachable"
+  },
+  "errors": {
+    "unknown": "Something went wrong.",
+    "network": "The server cannot be reached.",
+    "session_invalid": "Your session has expired. Please sign in again.",
+    "invalid_credentials": "Username or password is wrong.",
+    "meeting_not_found": "Meeting not found.",
+    "not_found": "Not found."
+  }
+}

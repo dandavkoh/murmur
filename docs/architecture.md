@@ -403,4 +403,5 @@ murmur/
 | 2026-11-04 | Map-Reduce mit Segment-Referenzen, Validierung im Code | Lange Meetings + „nichts erfinden“ |
 | 2026-11-04 | Sprecher-Platzhalter `@A` im LLM-Output | Umbenennen ohne neuen LLM-Lauf |
 | 2026-11-04 | API ist öffentlicher Vertrag; persönliche Bearer-Tokens zusätzlich zum Cookie | Externe Clients (z. B. Raspberry Pi im Besprechungsraum) ohne neue Rechtewelt |
+| 2026-11-04 | Token-Abgleich gegen AD und Session-Cookies: AD-Abgleich höchstens alle 24 h, fail-closed (503) | Ausgeschiedene Mitarbeiter verlieren Zugriff binnen 24 h |
 | _offen_ | WLK-WS-Protokoll & Langzeitverhalten | Spike in `backend05` |

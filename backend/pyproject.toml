@@ -6,7 +6,9 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi[standard]",
+    "ldap3>=2.9.1",
     "pydantic-settings",
+    "pyjwt>=2.15.1",
     "sqlmodel>=0.0.48",
 ]
 

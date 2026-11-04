@@ -60,24 +60,24 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## backend03 – Authentifizierung (LDAP/AD) & Ownership
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Login mit Windows-Konto, Session-Cookie, und eine zentrale Ownership-Prüfung.
 
-- [ ] `app/auth.py`: LDAP-Flow nach architecture.md §8 mit `ldap3`. Filter-Escaping (`escape_filter_chars`), optional `LDAP_USE_TLS` (LDAPS/StartTLS), optional `LDAP_REQUIRED_GROUP`.
-- [ ] `AUTH_MODE=dev` mit `DEV_USERS`, lautes Warn-Log beim Start
-- [ ] Session-JWT (HS256, `SESSION_SECRET`) im Cookie `murmur_session` (HttpOnly, Secure außer bei localhost-Dev, SameSite=Lax)
-- [ ] Routen: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`. User-Upsert beim Login (Username lowercase).
-- [ ] `GET/PATCH /me/settings` (`email_summary`)
-- [ ] `app/deps.py`: `current_user` (Session-Cookie **oder** `Authorization: Bearer`), `owned_meeting(meeting_id)` → 404 wenn fremd/unbekannt
-- [ ] Persönliche API-Tokens nach architecture.md §8.1:
+- [x] `app/auth.py`: LDAP-Flow nach architecture.md §8 mit `ldap3`. Filter-Escaping (`escape_filter_chars`), optional `LDAP_USE_TLS` (LDAPS/StartTLS), optional `LDAP_REQUIRED_GROUP`.
+- [x] `AUTH_MODE=dev` mit `DEV_USERS`, lautes Warn-Log beim Start
+- [x] Session-JWT (HS256, `SESSION_SECRET`) im Cookie `murmur_session` (HttpOnly, Secure außer bei localhost-Dev, SameSite=Lax)
+- [x] Routen: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`. User-Upsert beim Login (Username lowercase).
+- [x] `GET/PATCH /me/settings` (`email_summary`)
+- [x] `app/deps.py`: `current_user` (Session-Cookie **oder** `Authorization: Bearer`), `owned_meeting(meeting_id)` → 404 wenn fremd/unbekannt
+- [x] Persönliche API-Tokens nach architecture.md §8.1:
   - Modell `ApiToken` + Migration, Hash-only-Speicherung
   - `GET/POST/DELETE /me/tokens`
   - `API_TOKEN_MAX_DAYS`, `last_used_at`
   - AD-Abgleich bei Token-Nutzung höchstens alle 24 h (`user.ad_checked_at`)
-- [ ] Einheitliches Fehlerformat `{"detail": {"code", "message"}}` (Exception-Handler)
-- [ ] Login-Bremse (5 Fehlversuche → 5 min, in-memory)
-- [ ] `GET /directory/search?q=` (Service-Bind, max. 10 Treffer: Name, Mail; Escaping!)
-- [ ] Tests:
+- [x] Einheitliches Fehlerformat `{"detail": {"code", "message"}}` (Exception-Handler)
+- [x] Login-Bremse (5 Fehlversuche → 5 min, in-memory)
+- [x] `GET /directory/search?q=` (Service-Bind, max. 10 Treffer: Name, Mail; Escaping!)
+- [x] Tests:
   - Dev-Login, falsches Passwort, Sperre
   - `/auth/me` ohne Cookie → 401
   - LDAP-Flow gegen `ldap3` MOCK_SYNC-Strategie
@@ -85,7 +85,16 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 **Akzeptanz:** Login per Dev-User und (manuell geprüft) per echtem AD-Konto funktioniert; `curl -H "Authorization: Bearer mur_…" /api/auth/me` liefert den Token-Besitzer; Tests grün. Passwörter und Tokens tauchen nirgends in Logs auf.
 
-**Notizen:** –
+**Notizen:**
+- Fix aus backend02: `api_token.user_id` und `meeting.owner_id` waren als `String` statt `Integer` deklariert (Modell + Migration `0001`). Folge: `owner_id` kam als `'1'` zurück und `owned_meeting` hätte eigene Meetings als 404 abgelehnt. `0001` wurde direkt korrigiert (nichts ist deployed). Wer eine alte lokale DB hat, löscht sie.
+- Routen sind synchrone `def`-Funktionen (FastAPI führt sie im Threadpool aus), weil ldap3 und die SQLite-Session blockieren.
+- Mock-Strategie: `auth._server` und `auth._LDAP_STRATEGY` werden in Tests auf `MOCK_SYNC` umgebogen. Der Gruppenfilter (`memberOf` mit `LDAP_MATCHING_RULE_IN_CHAIN`) wird vom Mock nicht ausgewertet und nur als Filterstring getestet (inkl. Escaping).
+- Bewusste Grenzen (`ponytail:`-Kommentare): Login-Bremse ist In-Memory (ein Prozess). Ist AD beim Token-Abgleich nicht erreichbar, antwortet die API fail-closed mit 503 `directory_unavailable`.
+- Der AD-Abgleich (höchstens alle 24 h) gilt für API-Tokens **und** Session-Cookies (Review-Ergebnis: sonst überlebt ein Cookie das Ausscheiden bis zu 30 Tage).
+- Security-Review: LDAP-TLS prüft jetzt das Zertifikat (`CERT_REQUIRED`, System-CAs), Login-Bremse ist thread-sicher und räumt auf, Usernamen kommen kanonisch aus AD, LDAP-Suchfehler ergeben 503 statt 401. Offen/bewusst: `LDAP_USE_TLS` bleibt per Default `false` (Vorgabe architecture.md §12, in `.env` auf `true` setzen); ein Bearer-Token darf weitere Tokens anlegen (kein Cookie-Zwang, damit die Auth-Quelle egal bleibt).
+- `last_used_at` wird höchstens einmal pro Minute geschrieben (kein DB-Write pro Chunk-Upload).
+- Fehlerformat gilt auch für 404/422 des Frameworks (`not_found`, `validation_error`); OpenAPI zeigt für 422 weiterhin das Standardschema von FastAPI.
+- **Manuell mit echtem AD zu prüfen (Nutzer):** Login, `/auth/me`, Token anlegen, `/auth/me` per Bearer.
 
 ---
 

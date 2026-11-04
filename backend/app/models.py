@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import JSON, Column, ForeignKey, String
+from sqlalchemy import JSON, Column, ForeignKey, Integer, String
 from sqlmodel import Field, SQLModel
 
 
@@ -19,7 +19,8 @@ def new_id() -> str:
 
 def _fk(target: str, **kwargs: Any) -> Any:
     """Foreign-key column that cascades on delete (meeting/user removal cleans children)."""
-    return Column(String, ForeignKey(target, ondelete="CASCADE"), **kwargs)
+    col_type = Integer if target == "user.id" else String  # must match the referenced PK type
+    return Column(col_type, ForeignKey(target, ondelete="CASCADE"), **kwargs)
 
 
 class MeetingSource(StrEnum):

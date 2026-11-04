@@ -319,8 +319,9 @@ async def _forward_to_preview(meeting_id: str, row: AudioPart, seq: int, start: 
         end = min(row.bytes, start + live.MAX_CHUNK_BYTES + 1)
         data = await asyncio.to_thread(_read_slice, _part_file(meeting_id, row), start, end)
         live.feed(meeting_id, row.idx, seq, data)
-    except Exception:
+    except Exception as exc:
         logger.exception("Cannot forward chunk to the live preview of meeting %s", meeting_id)
+        live.mark_degraded(meeting_id, exc)
 
 
 # --- finish & audio -----------------------------------------------------------------------

@@ -11,7 +11,9 @@ and swallows every error; the WLK session runs in its own task. If it fails, the
 
 ponytail: lines of an earlier part are kept as sent, but speaker labels and timestamps restart per
 part (one WLK session each); a part that does not start with seq 0 (e.g. after a server restart)
-has no preview; REUSE_LIVE_TRANSCRIPT (§5 point 3) is not implemented.
+has no preview; when a new part starts, the flush of the previous part is dropped; a session that
+failed or idled out stays dead for the rest of its part (a WebM stream cannot restart without its
+header); REUSE_LIVE_TRANSCRIPT (§5 point 3) is not implemented.
 """
 
 import asyncio
@@ -19,6 +21,7 @@ import contextlib
 import json
 import logging
 import time
+from collections import deque
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -39,6 +42,7 @@ QUEUE_CHUNKS = 200  # backlog towards WLK; a full queue marks the preview degrad
 MAX_CHUNK_BYTES = 1024 * 1024  # live chunks are seconds of audio; bigger ones are not forwarded
 CONNECT_TIMEOUT_S = 10
 SEND_TIMEOUT_S = 30
+IDLE_TIMEOUT_S = 120  # no chunk for this long: release the WLK session (this part has no preview)
 CLOSE_TIMEOUT_S = 5  # how long a closing session may wait for WLK's final flush
 STALE_SWEEP_INTERVAL_S = 600
 NO_AUDIO_MESSAGE = "Die Aufnahme enthielt kein Audio."
@@ -60,6 +64,9 @@ class _Live:
         self._last_payload: dict[str, Any] | None = None
         self.queue: asyncio.Queue[bytes | None] = asyncio.Queue(QUEUE_CHUNKS)
         self.task = asyncio.create_task(self._run()) if start else None
+        if self.task:  # asyncio holds tasks weakly; a closed session's flush must live on
+            _tasks.add(self.task)
+            self.task.add_done_callback(_tasks.discard)
         if not start:
             self._publish()  # tell the client right away: no preview for this part
 
@@ -141,24 +148,30 @@ class _Live:
                         receive.result()  # WLK ended or failed while we were still sending
                     else:
                         send.result()
-                        await asyncio.wait_for(receive, CLOSE_TIMEOUT_S)  # final flush
+                        with contextlib.suppress(TimeoutError):  # WLK may not answer the flush
+                            await asyncio.wait_for(receive, CLOSE_TIMEOUT_S)
                 finally:
                     for task in (send, receive):
                         task.cancel()
                     await asyncio.gather(send, receive, return_exceptions=True)
-        except TimeoutError:
-            pass  # WLK did not answer the flush in time: the preview just ends
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # incl. OSError, WebSocketException, WlkError
+        except Exception as exc:  # incl. TimeoutError (connect/send), OSError, WlkError
             self._fail(exc)
         finally:
-            if self.dirty and not self.closing:
+            if self.dirty:  # also when closing: the last state is what a reconnecting client gets
                 with contextlib.suppress(Exception):
                     await asyncio.shield(self._save_snapshot())
 
     async def _send(self, ws: websockets.ClientConnection) -> None:
-        while (chunk := await self.queue.get()) is not None:
+        while True:
+            try:
+                chunk = await asyncio.wait_for(self.queue.get(), IDLE_TIMEOUT_S)
+            except TimeoutError:
+                self._fail(f"no chunk for {IDLE_TIMEOUT_S} s")
+                break
+            if chunk is None:
+                break
             await asyncio.wait_for(ws.send(chunk), SEND_TIMEOUT_S)
         await ws.send(b"")  # end of audio
 
@@ -193,11 +206,16 @@ def _write_snapshot(meeting_id: str, payload: dict[str, Any]) -> None:
 
 
 _sessions: dict[str, _Live] = {}
+_tasks: set[asyncio.Task] = set()
+# Meetings closed recently: a chunk racing with finish/delete must not open a new session.
+_closed: deque[str] = deque(maxlen=1000)
 
 
 def feed(meeting_id: str, part: int, seq: int, data: bytes) -> None:
     """Hand a stored chunk to the preview. Never raises, never blocks."""
     try:
+        if meeting_id in _closed:
+            return
         live = _sessions.get(meeting_id)
         if live is None or live.part != part:
             prior = live.segments if live else []
@@ -213,9 +231,17 @@ def feed(meeting_id: str, part: int, seq: int, data: bytes) -> None:
 
 def close(meeting_id: str) -> None:
     """The meeting is finished (or deleted): end its preview session."""
+    _closed.append(meeting_id)
     live = _sessions.pop(meeting_id, None)
     if live is not None:
         live.close()
+
+
+def mark_degraded(meeting_id: str, reason: object) -> None:
+    """A chunk could not be forwarded: the WebM stream has a hole, the preview would be garbage."""
+    live = _sessions.get(meeting_id)
+    if live is not None:
+        live._fail(reason)
 
 
 # --- stale recordings (architecture.md §10) --------------------------------------------------
@@ -290,7 +316,7 @@ async def running_live():  # noqa: ANN201
         yield
     finally:
         sweeper.cancel()
-        tasks = [s.task for s in _sessions.values() if s.task is not None]
+        tasks = list(_tasks)
         for task in tasks:
             task.cancel()
         _sessions.clear()

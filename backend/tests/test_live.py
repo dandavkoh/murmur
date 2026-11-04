@@ -26,6 +26,7 @@ def fake():
         yield f
         settings.wlk_base_url = old
     live._sessions.clear()
+    live._tasks.clear()
 
 
 @pytest.fixture
@@ -36,6 +37,7 @@ def live_id(client):
     ]
     yield meeting_id
     live._sessions.clear()  # before the app shuts down: its loop must not touch the test's tasks
+    live._tasks.clear()
 
 
 def snapshot(meeting_id: str):
@@ -97,6 +99,17 @@ async def test_unreachable_wlk_marks_preview_degraded(live_id, monkeypatch):
         event = await next_live(queue)
     assert event["state"] == "degraded"
     live._sessions.clear()
+    live._tasks.clear()
+
+
+async def test_idle_session_is_released(fake, live_id, monkeypatch):
+    monkeypatch.setattr(live, "IDLE_TIMEOUT_S", 0.2)
+    with broadcaster.subscribe(live_id) as queue:
+        live.feed(live_id, 0, 0, CHUNK)
+        assert (await next_live(queue))["state"] == "ok"
+        assert (await next_live(queue))["state"] == "degraded"
+    await asyncio.wait_for(live._sessions[live_id].task, 5)  # session ended, WLK released
+    live.close(live_id)
 
 
 async def test_part_without_first_chunk_has_no_preview(fake, live_id):
@@ -105,6 +118,7 @@ async def test_part_without_first_chunk_has_no_preview(fake, live_id):
         assert (await next_live(queue))["state"] == "degraded"
     assert fake.sessions == 0
     live._sessions.clear()
+    live._tasks.clear()
 
 
 async def test_new_part_opens_a_new_session_and_keeps_earlier_text(fake, live_id):
@@ -163,3 +177,49 @@ async def test_sweep_finishes_only_stale_recordings(client, live_id, monkeypatch
         assert s.get(Meeting, live_id).status == MeetingStatus.queued  # had audio: pipeline
         failed = s.get(Meeting, other)  # never got a chunk
         assert (failed.status, failed.error) == (MeetingStatus.failed, live.NO_AUDIO_MESSAGE)
+
+
+async def test_connect_timeout_marks_preview_degraded(live_id, monkeypatch):
+    def timing_out(*_a, **_k):
+        raise TimeoutError("connect")
+
+    monkeypatch.setattr("app.live.websockets.connect", timing_out)
+    with broadcaster.subscribe(live_id) as queue:
+        live.feed(live_id, 0, 0, CHUNK)
+        assert (await next_live(queue))["state"] == "degraded"
+    live._sessions.clear()
+    live._tasks.clear()
+
+
+async def test_chunk_racing_with_finish_opens_no_session(fake, live_id):
+    live.close(live_id)  # finish/delete ran just before the chunk reached feed()
+    live.feed(live_id, 0, 0, CHUNK)
+
+    assert live_id not in live._sessions
+    assert fake.sessions == 0
+
+
+async def test_final_state_is_saved_when_closing(fake, live_id):
+    fake.grow = True
+    with broadcaster.subscribe(live_id) as queue:
+        for seq in range(4):
+            live.feed(live_id, 0, seq, CHUNK)
+        for _ in range(3):
+            await next_live(queue)
+    live.close(live_id)  # the throttle kept the snapshot at 1 segment so far
+    for _ in range(50):
+        if len(snapshot(live_id)["segments"]) == 3:
+            break
+        await asyncio.sleep(0.1)
+    assert len(snapshot(live_id)["segments"]) == 3
+
+
+def test_failed_forward_degrades_the_preview_but_not_the_upload(client, live_id, monkeypatch):
+    marked = []
+    monkeypatch.setattr("app.routes.meetings._read_slice", lambda *_a: 1 / 0)
+    monkeypatch.setattr(live, "mark_degraded", lambda mid, exc: marked.append(mid))
+
+    r = client.put(f"/api/meetings/{live_id}/parts/0/chunks/0", content=CHUNK)
+
+    assert r.status_code == 200
+    assert marked == [live_id]

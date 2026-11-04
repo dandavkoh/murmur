@@ -36,6 +36,11 @@ def load_prompt(name: str) -> str:
     return (PROMPT_DIR / f"{name}.md").read_text(encoding="utf-8")
 
 
+def count_tokens(text: str) -> int:
+    """Token estimate for the configured model (litellm falls back to a generic tokenizer)."""
+    return litellm.token_counter(model=get_settings().llm_model, text=text)
+
+
 def strip_think(text: str) -> str:
     return _THINK_RE.sub("", text).strip()
 

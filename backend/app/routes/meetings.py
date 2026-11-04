@@ -442,11 +442,11 @@ async def retry_meeting(meeting: OwnedMeeting, db: SessionDep) -> Meeting:
     db.add(meeting)
     db.commit()
     db.refresh(meeting)
-    broadcaster.publish(meeting.id, "status", _status_payload(meeting))
+    broadcaster.publish(meeting.id, "status", status_payload(meeting))
     return meeting
 
 
-def _status_payload(m: Meeting) -> dict:
+def status_payload(m: Meeting) -> dict:
     return {
         "status": m.status,
         "progress": m.progress,
@@ -462,7 +462,7 @@ def _sse(event: str, data: dict) -> str:
 def _read_status(meeting_id: str) -> dict | None:
     with Session(get_engine()) as db:  # own short session: streams must not pin a connection
         meeting = db.get(Meeting, meeting_id)
-        return _status_payload(meeting) if meeting else None
+        return status_payload(meeting) if meeting else None
 
 
 def _read_live(meeting_id: str) -> dict | None:

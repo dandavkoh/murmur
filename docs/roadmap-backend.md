@@ -219,7 +219,7 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 - `app/llm.py`: `complete_json(messages, schema)` über `litellm.acompletion`; Modell, Base, Key, Temperatur, Max-Tokens, Timeout aus Settings, `LLM_EXTRA_BODY` unverändert als `extra_body`. Kein `response_format` (nicht jeder OpenAI-kompatible Server kennt es), das JSON wird per Prompt verlangt und aus der Antwort geschnitten (`<think>…</think>` bzw. nur `</think>`, Code-Fences, Text drumherum). Bei Validierungsfehler genau **ein** Reparatur-Retry mit der Fehlermeldung, danach `LLMError`. Ohne `LLM_API_KEY` wird der Platzhalter `not-needed` übergeben (die Client-Bibliothek verlangt einen Key).
 - **litellm lädt beim Import `.env` in `os.environ`** (DEV-Modus); das würde `Settings` unterlaufen und brach einen Config-Test. `llm.py` setzt daher `LITELLM_MODE=PRODUCTION` vor dem Import.
 - `app/speakers.py` + `prompts/speakers.md`: das LLM bekommt das Transkript als `[A] text` (am Kontextbudget abgeschnitten, `ponytail`: Namen fallen meist früh) und liefert `{label, suggested_name|null, reason}`. Im Code erzwungen: unbekannte Labels werden ignoriert, ein Name, dessen erstes Wort im Transkript nicht vorkommt, wird verworfen („nichts erfinden“). Es wird nur `suggested_name` geschrieben, nie `name`; ein erneuter Lauf überschreibt alte Vorschläge (idempotent).
-- Job `speakers`: jeder Fehler wird geloggt und ist nicht fatal. Weil `summarize` erst in backend08 kommt, setzt der Handler danach weiterhin das Meeting auf `done` (Stub-Rest, `ponytail`-Kommentar).
+- Job `speakers`: jeder Fehler wird geloggt und ist nicht fatal. (In backend08 reiht er danach `summarize` ein.)
 - `GET /meetings/{id}/speakers` → `[{label, name, suggested_name, suggestion_reason, share, quotes}]` (`share` = Sprechzeitanteil, `quotes` = die 3 längsten Segmente); `PUT` setzt `name` für die übergebenen Labels (leer/`null` löscht; unbekanntes Label → 422 `unknown_speaker`). Neue Datei `routes/speakers.py`, Ownership-Matrix ergänzt. `litellm` ist neue Dependency (steht im Stack).
 - Tests: `conftest.fake_llm` (autouse) beantwortet jeden litellm-Aufruf über `mock_response`; so kann kein Test das echte LLM erreichen.
 - **Geprüft gegen das echte LLM** (`mai01.manner.local:8000`, `Qwen3.8-27B-NVFP4`): `suggest()` auf einem Transkript mit „I'm Steve“ / „thank you Katie“ → A = Steve, B = Katie, mit plausiblen Begründungen. **Abweichung von der Akzeptanz:** `sample_speech.wav` ist ein 3-s-Signal ohne Sprache (WLK liefert 0 Segmente) und `tts_meeting.ogg` enthält keine Namen; ein Lauf mit „Steve“/„Katie“ auf echtem Audio war daher nicht möglich, das Transkript wurde von Hand angelegt. `ruff` und `pytest` grün (145 Tests).
@@ -230,26 +230,38 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## backend08 – Zusammenfassung (Map-Reduce mit Belegen)
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Faktentreues, strukturiertes Protokoll auch für mehrstündige Meetings.
 
-- [ ] `app/summarize.py` nach architecture.md §6:
+- [x] `app/summarize.py` nach architecture.md §6:
   - Transkript-Formatierung `[S0042 00:12:03 A] …`
   - Token-Budget per `litellm.token_counter`, Single-Pass oder Map → Reduce (hierarchisch, falls nötig)
-- [ ] Prompts `prompts/summary_single.md`, `summary_map.md`, `summary_reduce.md` (Regeln: nur Fakten, `null` statt raten, Sprecher als `@A`, Sprache `SUMMARY_LANGUAGE`)
-- [ ] Pydantic-Schema `SummaryContent`; Einträge ohne gültige `refs` verwerfen (und zählen/loggen)
-- [ ] Fortschritt „Fasse Abschnitt n/m zusammen“; Titel übernehmen, wenn der User keinen gesetzt hat
-- [ ] Job `summarize` → bei Erfolg `done`, reiht `email` ein (Stub bis backend09)
-- [ ] `GET /meetings/{id}/summary` (neueste Version), `POST …/summary/regenerate` (neue Version)
-- [ ] Tests:
+- [x] Prompts `prompts/summary_single.md`, `summary_map.md`, `summary_reduce.md` (Regeln: nur Fakten, `null` statt raten, Sprecher als `@A`, Sprache `SUMMARY_LANGUAGE`)
+- [x] Pydantic-Schema `SummaryContent`; Einträge ohne gültige `refs` verwerfen (und zählen/loggen)
+- [x] Fortschritt „Fasse Abschnitt n/m zusammen“; Titel übernehmen, wenn der User keinen gesetzt hat
+- [x] Job `summarize` → bei Erfolg `done`, reiht `email` ein (Stub bis backend09)
+- [x] `GET /meetings/{id}/summary` (neueste Version), `POST …/summary/regenerate` (neue Version)
+- [x] Tests:
   - Chunking-Grenzen (Unit)
   - Ref-Validierung verwirft erfundene Einträge
   - Map-Reduce-Pfad mit kleinem `LLM_CONTEXT_TOKENS` und `mock_response`
-- [ ] Manueller Qualitätscheck mit echtem LLM und einem ≥ 1 h Transkript, Ergebnis kurz in „Notizen“
+- [x] Manueller Qualitätscheck mit echtem LLM und einem ≥ 1 h Transkript, Ergebnis kurz in „Notizen“
 
 **Akzeptanz:** Ein 2-h-Transkript wird ohne Kontextfehler zusammengefasst; jede Aufgabe/jeder Beschluss hat gültige Belege.
 
-**Notizen:** –
+**Notizen:**
+- `app/summarize.py`: Zeilen `[S0042 00:12:03 A] …` (einzeilig, ≤ 4000 Zeichen), Budget = `LLM_CONTEXT_TOKENS − LLM_MAX_OUTPUT_TOKENS − Systemprompt − 300`, gezählt per `litellm.token_counter` (über `llm.count_tokens`) **+ 20 %** Sicherheitszuschlag. Passt alles: Single-Pass. Sonst Map (Chunks à 60 % des Budgets, 2 min Überlappung, höchstens 25 % der Chunk-Tokens, damit es immer vorangeht) → Reduce; passen die Teilergebnisse nicht in ein Budget, wird hierarchisch in Gruppen von ≥ 2 Abschnitten reduziert (jede Ebene hat weniger Abschnitte, Endlosschleife ausgeschlossen). Die Konstanten stehen oben im Modul.
+- Prompts: `summary_common.md` (gemeinsame Regeln) + `summary_single/map/reduce.md`, `{language}` aus `SUMMARY_LANGUAGE`. Kein Sprechername geht ins LLM, nur `@A`.
+- **Code-Validierung (`ground`)**, alles mit Tests: Eintrag ohne gültige Segment-ID wird verworfen (Zähler im INFO-Log, keine Inhalte); Map zählt nur IDs des Chunks, Reduce nur IDs, die die Eingaben schon zitierten; `S12`/`[S0012]` werden normalisiert; `@Z` ohne echten Sprecher → `owner=null`; Freitext-Owner und `due` bleiben nur, wenn jedes Wort in den zitierten Segmenten gesprochen wurde (Reduce: wenn eine Eingabe dasselbe hatte).
+- Persistenz: `summary`-Version = max + 1; Titel nur ersetzt, wenn er noch dem Standardtitel „Meeting TT.MM.JJJJ HH:MM“ entspricht. Fortschritt „Fasse Abschnitt n/m zusammen“, „Führe Teilergebnisse zusammen“, „Erstelle Protokoll“.
+- Pipeline: `speakers` reiht `summarize` ein (nie doppelt, auch nicht nach Crash-Neustart); `summarize` setzt `done` und reiht `email` nur für **Version 1** ein, wenn `SMTP_HOST` gesetzt und `email_summary` an ist. Der `email`-Handler ist ein **Stub** bis backend09 (sonst würde der Job das Meeting auf `failed` setzen). Jeder Fehler im Job → `JobError` mit deutscher Meldung (Retry/Backoff wie gehabt).
+- API: `GET /meetings/{id}/summary` (neueste Version, sonst 404 `summary_not_found`), `POST …/summary/regenerate` → 202, nur bei `status=done` (sonst 409 `not_done`, Compare-and-Set gegen Doppelklick); Ownership-Matrix ergänzt. `_status_payload` heißt jetzt `status_payload`.
+- **Qualitätscheck mit echtem LLM** (`mai01`, `Qwen3.8-27B-NVFP4`, `LLM_EXTRA_BODY` mit `enable_thinking=false`, Kontext 32768): Fixture `tests/fixtures/meeting_1h_de.json` (1002 Segmente, 92 min, vier Sprecher, mit dem echten LLM aus Szenen-Vorgaben erzeugt von `gen_meeting_1h_de.py`, die Ground Truth steht in der Datei). 34k Tokens → Map→Reduce (3 Abschnitte), 185 s. Alle geplanten Beschlüsse, Aufgaben, offenen Punkte und der Folgetermin kamen korrekt; die **Revisionen** stimmen (Pilotphase drei statt fünf, Testumgebung 28. statt 21. November); die lose Preisidee wurde kein Beschluss. Jede Aussage, die ich stichprobenartig gegen die zitierten Segmente prüfte, war belegt.
+- Was der Check aufgedeckt hat (und behoben ist): (1) die Reduce-Antwort wurde bei 4096 Ausgabe-Tokens abgeschnitten (viele, mehrzeilige `refs`) → Prompts verlangen kompaktes JSON, ≤ 3 `refs`, ≤ ca. 10 Themen; (2) „Ende November“ wurde zu „30. November“ präzisiert → `due`-Prüfung im Code; (3) ein vertagter Hosting-Beschluss stand bei den Beschlüssen → Prompt-Regel „vertagt = offener Punkt“.
+- **2-h-Test** (Fixture doppelt, 185 min, 2004 Segmente, 68k Tokens): 5 Map-Abschnitte + Reduce, 391 s, kein Kontextfehler, alle Refs gültig. Hierarchisches Reduce ist mit dem echten LLM nicht angesprungen (die Teilergebnisse passten in ein Budget), es ist nur per Test mit kleinem `LLM_CONTEXT_TOKENS` abgedeckt.
+- **Grenzen:** Das Transkript ist LLM-generiert, kein echtes Meeting (kein Versprecher/Überlappung wie bei WLK). Die Aufgabe „Testumgebung“ verlor ihre Frist, weil die Revision erst im letzten Abschnitt fiel und der Reduce keine neuen Fristen übernimmt (die Revision steht aber bei den Beschlüssen). Im Reduce gelten bekannte Fristen/Owner/Refs gruppenweit, nicht pro Eintrag (`ponytail`). Das Protokoll ist bewusst ausführlich (bis ~36 Aufgaben). Ein fehlgeschlagenes „Neu erzeugen“ setzt das Meeting nach den Versuchen auf `failed`, obwohl eine ältere Version existiert (Retry stellt es wieder her). `count_tokens` läuft im Reduce synchron im Event-Loop. Bei sehr langen Meetings `LLM_MAX_OUTPUT_TOKENS` erhöhen (z. B. 8192). Thinking-Modelle brauchen `LLM_EXTRA_BODY`, sonst bleibt die Antwort leer.
+- Review (`python-reviewer`): keine CRITICAL/HIGH; behoben: doppelter `summarize`-Job nach Neustart, ungeprüfte Freitext-Owner, `int()` auf riesigen Ref-Zahlen. `ruff` und `pytest` grün (179 Tests).
+
 
 ---
 

@@ -180,13 +180,14 @@ Das Transkript wird kompakt formatiert, eine Zeile pro Segment:
 [S0042 00:12:03 A] Dann machen wir das so, Katie übernimmt das Angebot bis Freitag.
 ```
 
-1. **Budget:** `budget = LLM_CONTEXT_TOKENS − LLM_MAX_OUTPUT_TOKENS − Prompt-Overhead`. Gezählt wird mit `litellm.token_counter`.
+1. **Budget:** `budget = LLM_CONTEXT_TOKENS − LLM_MAX_OUTPUT_TOKENS − Prompt-Overhead`. Gezählt wird mit `litellm.token_counter`, der Schätzwert wird um 20 % erhöht (der Tokenizer ist für Nicht-OpenAI-Modelle nur eine Näherung). Die Antwort des Reduce-Schritts muss in `LLM_MAX_OUTPUT_TOKENS` passen: Die Prompts verlangen kompaktes JSON, höchstens 3 `refs` pro Eintrag und höchstens ca. 10 Themen; bei sehr langen Meetings den Wert erhöhen.
 2. **Passt alles in ein Budget:** ein einziger Aufruf liefert direkt das finale JSON.
 3. **Sonst Map:** An Segmentgrenzen in Chunks von ca. 60 % des Budgets schneiden, mit 2 Minuten Überlappung. Pro Chunk wird strukturiert extrahiert (`topics`, `decisions`, `tasks`, `open_points`, `next_steps`, jeweils mit `refs` = Segment-IDs).
 4. **Reduce:** Alle Teilergebnisse gehen zusammen in einen Aufruf. Dort werden Einträge dedupliziert, Widersprüche aufgelöst (spätere Aussage gewinnt, z. B. ein revidierter Beschluss) und die Gesamt-Zusammenfassung geschrieben. Überschreiten die Teilergebnisse selbst das Budget, wird hierarchisch reduziert.
 5. **Validierung (Code, nicht Prompt):**
    - Pydantic-Schema prüfen, bei Fehlern einmal mit Fehlermeldung erneut anfragen.
-   - Einträge ohne gültige `refs` (Segment-ID existiert nicht) werden **verworfen**. Das ist die technische Absicherung von „nichts erfinden“.
+   - Einträge ohne gültige `refs` (Segment-ID existiert nicht) werden **verworfen**. Das ist die technische Absicherung von „nichts erfinden“. Im Map-Schritt gelten nur die IDs des Chunks, im Reduce nur IDs, die die zusammengeführten Eingaben schon zitiert haben.
+   - `owner` muss ein echter Sprecher (`@A`) oder ein Name sein, ein erfundenes `@Z` wird `null`. `due` bleibt nur, wenn jedes Wort in den zitierten Segmenten gesprochen wurde (Reduce: wenn eine Eingabe dieselbe Frist hatte); „Ende November“ wird nie zu „30. November“.
    - `<think>…</think>`-Blöcke werden entfernt.
 6. **Prompt-Regeln (Auszug):**
    - Nur Aussagen aus dem Transkript verwenden.
@@ -411,3 +412,4 @@ murmur/
 | 2026-11-04 | Worker: Claim per `UPDATE … RETURNING`, `running` → `queued` mit `attempts += 1` ohne Backoff beim Start, Fehler → Backoff `30 s·2^attempts`; sauberes Herunterfahren stellt den Job ohne Versuchszähler zurück; `WORKER_ENABLED` schaltet den Worker ab | backend05; Prozess-Kill-Test mit echtem uvicorn-Subprozess |
 | 2026-11-04 | Live-Vorschau: eine WLK-Session pro Audio-Part, entkoppelt vom Ingest (Queue + eigener Task), Ausfall → SSE `live` mit `state: degraded`; Snapshot ≤ 1×/5 s; Stale-Erkennung über Datei-mtime | backend06: der Upload darf nie von der Vorschau abhängen; kein Chunk-Zeitstempel in der DB nötig |
 | 2026-11-04 | LLM-Anbindung: nur `llm.complete_json` (LiteLLM, JSON per Prompt, kein `response_format`), ein Reparatur-Retry; Sprecher-Vorschläge nur, wenn der Name im Transkript vorkommt; Fehler im `speakers`-Job sind nicht fatal | backend07: faktentreu auch bei Sprechernamen; `LITELLM_MODE=PRODUCTION`, damit litellm keine `.env` in `os.environ` lädt |
+| 2026-11-04 | Zusammenfassung: Single-Pass oder Map (60 % des Budgets, 2 min Überlappung, max. 25 % der Chunk-Tokens) → Reduce, hierarchisch in Gruppen von ≥ 2 Abschnitten; `due` und `owner` werden im Code gegen den zitierten Text geprüft; jede Version wird neu gespeichert, die Mail geht nur bei Version 1 | backend08: Qualitätscheck mit echtem LLM zeigte erfundene Präzision („Ende November“ → „30. November“) und abgeschnittene Reduce-Antworten bei 4096 Ausgabe-Tokens |

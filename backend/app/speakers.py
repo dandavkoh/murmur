@@ -97,7 +97,7 @@ def _clean(
     return out
 
 
-def _load(meeting_id: str) -> tuple[list[Segment], set[str]]:
+def load_transcript(meeting_id: str) -> tuple[list[Segment], set[str]]:
     with Session(get_engine()) as db:
         segments = list(
             db.exec(
@@ -119,7 +119,7 @@ def _store(meeting_id: str, found: dict[str, tuple[str | None, str | None]]) -> 
 
 
 async def suggest(meeting_id: str) -> None:
-    segments, labels = await asyncio.to_thread(_load, meeting_id)
+    segments, labels = await asyncio.to_thread(load_transcript, meeting_id)
     if not labels:
         return
     transcript = _transcript(segments)

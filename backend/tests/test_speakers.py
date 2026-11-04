@@ -120,8 +120,9 @@ async def test_speakers_job_failure_is_not_fatal(client, fake_llm):
         db.commit()
     await worker.run_job(worker.claim())
     with Session(get_engine()) as db:
-        assert db.get(Meeting, mid).status == MeetingStatus.done
-        assert db.exec(select(Job)).one().status == "done"
+        assert db.get(Meeting, mid).status == MeetingStatus.summarizing
+        assert {j.kind for j in db.exec(select(Job))} == {"speakers", "summarize"}
+        assert db.exec(select(Job).where(Job.kind == "speakers")).one().status == "done"
 
 
 def _alice_id() -> int:

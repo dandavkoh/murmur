@@ -142,7 +142,8 @@ async def test_transcribe_job_stores_segments_speakers_and_chains(client, fake):
         chained = s.exec(select(Job).where(Job.kind == JobKind.speakers)).one()
         assert chained.status == JobStatus.queued
 
-    await worker.run_job(worker.claim())  # the speakers stub finishes the meeting
+    await worker.run_job(worker.claim())  # speakers -> queues summarize
+    await worker.run_job(worker.claim())  # summarize finishes the meeting (empty fake reply)
     with Session(get_engine()) as s:
         assert s.get(Meeting, mid).status == MeetingStatus.done
 

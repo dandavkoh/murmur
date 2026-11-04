@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import delete, update
 from sqlmodel import Session, col, select
 
-from app import speakers, storage, wlk
+from app import speakers, storage, summarize, wlk
 from app.config import get_settings
 from app.db import get_engine
 from app.events import broadcaster
@@ -29,6 +29,7 @@ from app.models import (
     MeetingStatus,
     Segment,
     Speaker,
+    User,
     utcnow,
 )
 
@@ -39,6 +40,7 @@ BACKOFF_BASE_S = 30  # run_after = now + BACKOFF_BASE_S * 2**attempts
 PROGRESS_EVENT_INTERVAL_S = 0.5
 ERROR_MAX_LEN = 500
 FAILED_MESSAGE = "Die Verarbeitung ist fehlgeschlagen. Bitte versuche es erneut."
+SUMMARY_FAILED_MESSAGE = "Das Protokoll konnte nicht erstellt werden. Bitte versuche es erneut."
 NO_SPEECH_MESSAGE = "Im Audio wurde keine Sprache erkannt."
 # WLK sometimes answers a valid session with an empty or cut-off transcript (seen in the backend05
 # spike; the same file works on the next call), so such a result is re-requested right away.
@@ -290,9 +292,7 @@ async def running_workers():  # noqa: ANN201
 # --- handlers --------------------------------------------------------------------------------
 
 
-def _clock(seconds: float) -> str:
-    s = int(seconds)
-    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+_clock = summarize.clock
 
 
 def _audio_files(meeting_id: str) -> list:
@@ -313,7 +313,7 @@ def _save_transcript(meeting_id: str, result: wlk.Transcript) -> None:
         db.execute(  # a crash after this commit reruns transcribe: no duplicate follow-up job
             delete(Job).where(
                 Job.meeting_id == meeting_id,  # type: ignore[arg-type]
-                Job.kind == JobKind.speakers,  # type: ignore[arg-type]
+                Job.kind.in_((JobKind.speakers, JobKind.summarize)),  # type: ignore[attr-defined]
                 Job.status.in_((JobStatus.queued, JobStatus.running)),  # type: ignore[attr-defined]
             )
         )
@@ -402,6 +402,58 @@ async def speakers_job(job: JobInfo) -> None:
             job.meeting_id, type(exc).__name__,
         )  # fmt: skip
         logger.debug("Speaker suggestion failure details", exc_info=True)
-    # ponytail: stub until backend08 (summarize job) takes over and chains from here; it finishes
-    # the meeting so the pipeline is usable end to end meanwhile.
+    await set_meeting(
+        job.meeting_id,
+        status=MeetingStatus.summarizing,
+        progress=0.0,
+        status_detail="Erstelle Protokoll",
+    )
+    await asyncio.to_thread(_enqueue_one, job.meeting_id, JobKind.summarize)
+
+
+def _enqueue_one(meeting_id: str, kind: JobKind) -> None:
+    """Queue a follow-up job unless one is already waiting (a re-run after a crash must not
+    produce a second protocol)."""
+    with Session(get_engine()) as db:
+        pending = db.exec(
+            select(Job.id).where(
+                Job.meeting_id == meeting_id,
+                Job.kind == kind,
+                Job.status.in_((JobStatus.queued, JobStatus.running)),  # type: ignore[attr-defined]
+            )
+        ).first()
+        if pending is None:
+            enqueue(db, meeting_id, kind)
+            db.commit()
+
+
+def _mail_wanted(meeting_id: str, version: int) -> bool:
+    """Mail only the first protocol (a regeneration is requested on purpose, not announced)."""
+    with Session(get_engine()) as db:
+        meeting = db.get(Meeting, meeting_id)
+        owner = db.get(User, meeting.owner_id) if meeting else None
+        return bool(version == 1 and get_settings().smtp_host and owner and owner.email_summary)
+
+
+@handler(JobKind.summarize)
+async def summarize_job(job: JobInfo) -> None:
+    await set_meeting(
+        job.meeting_id,
+        status=MeetingStatus.summarizing,
+        progress=0.0,
+        status_detail="Erstelle Protokoll",
+        error=None,
+    )
+    try:
+        version = await summarize.summarize(job.meeting_id, ProgressReporter(job.meeting_id))
+    except Exception as exc:  # LLMError, connection problems, bad config: one user message
+        raise JobError(SUMMARY_FAILED_MESSAGE, f"{type(exc).__name__}: {exc}") from exc
+    if version and await asyncio.to_thread(_mail_wanted, job.meeting_id, version):
+        await asyncio.to_thread(_enqueue_one, job.meeting_id, JobKind.email)
     await set_meeting(job.meeting_id, status=MeetingStatus.done, progress=1.0, status_detail=None)
+
+
+@handler(JobKind.email)
+async def email_job(job: JobInfo) -> None:
+    # ponytail: stub until backend09 (mail + PDF); keeps the queued job from failing the meeting
+    logger.info("Mail for meeting %s is not implemented yet (backend09)", job.meeting_id)

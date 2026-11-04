@@ -18,6 +18,7 @@ from app.routes import directory as directory_routes
 from app.routes import me as me_routes
 from app.routes import meetings as meetings_routes
 from app.routes import speakers as speakers_routes
+from app.routes import summary as summary_routes
 from app.routes import system as system_routes
 from app.worker import running_workers
 
@@ -36,6 +37,7 @@ for _router in (
     me_routes.router,
     meetings_routes.router,
     speakers_routes.router,
+    summary_routes.router,
     directory_routes.router,
     system_routes.router,
 ):

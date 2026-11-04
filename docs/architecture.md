@@ -39,7 +39,8 @@ Dieses Dokument beschreibt den **Zielzustand**. Abweichungen, die sich bei der U
 
 ### 2.1 Frontend (PWA)
 
-- **Stack:** React 19, TypeScript, Vite, Tailwind CSS v4, `vite-plugin-pwa`, TanStack Query, React Router, Motion (`motion/react`), Lucide-Icons, Biome als Linter/Formatter.
+- **Stack:** React 19, TypeScript, Vite, Tailwind CSS v4, `vite-plugin-pwa`, TanStack Query, React Router, Motion (`motion/react`), `i18next`/`react-i18next`, Lucide-Icons, Biome als Linter/Formatter.
+- **i18n:** Alle UI-Texte sind übersetzt, zunächst Englisch (Fallback) und Deutsch, Kataloge unter `src/locales/`. API-Fehler werden über den stabilen `code` übersetzt. Backend-Freitexte (`meeting.error`, `status_detail`), Mails und PDF sind noch Deutsch.
 - **API-Typen** werden aus der OpenAPI-Spezifikation des Backends generiert (`openapi-typescript`). Es gibt keine handgeschriebenen DTOs.
 - **Aufnahme:** `MediaRecorder` (Opus in WebM; Safari: MP4/AAC, Fallback über `isTypeSupported`) mit `timeslice` = 3 s. Jeder Chunk landet **zuerst in IndexedDB** und wird danach hochgeladen. Erst nach Bestätigung durch den Server wird er aus IndexedDB gelöscht.
 - **Schutz vor Abbruch:**
@@ -324,6 +325,7 @@ Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend0
 | `DATA_DIR` | `/data` | |
 | `DATABASE_URL` | `sqlite:////data/murmur.db` | |
 | `LOG_LEVEL` | `INFO` | |
+| `TIMEZONE` | `Europe/Berlin` | IANA-Name; Datum/Uhrzeit in PDF und Mail, ungültiger Name = Startfehler |
 | `AUTH_MODE` | `ldap` | `ldap` \| `dev` |
 | `DEV_USERS` | – | `user:pass,…`, nur bei `AUTH_MODE=dev` |
 | `LDAP_SERVER_HOST` | `192.168.136.2` | |
@@ -416,3 +418,4 @@ murmur/
 | 2026-11-04 | LLM-Anbindung: nur `llm.complete_json` (LiteLLM, JSON per Prompt, kein `response_format`), ein Reparatur-Retry; Sprecher-Vorschläge nur, wenn der Name im Transkript vorkommt; Fehler im `speakers`-Job sind nicht fatal | backend07: faktentreu auch bei Sprechernamen; `LITELLM_MODE=PRODUCTION`, damit litellm keine `.env` in `os.environ` lädt |
 | 2026-11-04 | Zusammenfassung: Single-Pass oder Map (60 % des Budgets, 2 min Überlappung, max. 25 % der Chunk-Tokens) → Reduce, hierarchisch in Gruppen von ≥ 2 Abschnitten; `due` und `owner` werden im Code gegen den zitierten Text geprüft; jede Version wird neu gespeichert, die Mail geht nur bei Version 1 | backend08: Qualitätscheck mit echtem LLM zeigte erfundene Präzision („Ende November“ → „30. November“) und abgeschnittene Reduce-Antworten bei 4096 Ausgabe-Tokens |
 | 2026-11-04 | PDF-Cache per Inhalts-Hash statt Invalidierung; `email`-Jobs fassen den Meeting-Status nie an; manueller Versand synchron mit Fehlercodes | backend09: Sprecher-Umbenennung, Titel und Template ändern das PDF, und ein fehlgeschlagener Mailjob hätte ein fertiges Meeting auf `failed`/`queued` gesetzt |
+| 2026-11-04 | Frontend ist von Anfang an i18n-fähig (`en` + `de`, i18next); API-Fehler werden im Frontend über `detail.code` übersetzt, `message` bleibt deutscher Fallback. **Offen:** `meeting.error`/`status_detail` sowie Mail und PDF sind noch deutsch; Lösung später per Fehlercodes im Meeting und einer Sprache pro Nutzer (`Accept-Language`/Profil) | Nutzerwunsch vor Start des Frontends; Rückbau später wäre teurer als Einbau |

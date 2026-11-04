@@ -22,7 +22,6 @@ from app.db import get_engine
 from app.models import Meeting, Segment, Speaker, Summary
 
 TEMPLATES = Path(__file__).parent / "templates"
-LOCAL_TZ = ZoneInfo("Europe/Berlin")  # ponytail: one company timezone; make it a setting if needed
 # eight well-distinguishable tones, picked by label (frontend/AGENTS.md "Sprecherfarben")
 SPEAKER_COLORS = (
     "#7C3AED", "#DB2777", "#EA580C", "#059669", "#2563EB", "#CA8A04", "#0891B2", "#9333EA",
@@ -73,7 +72,7 @@ class Report:
 def format_date(moment: datetime) -> str:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
-    return moment.astimezone(LOCAL_TZ).strftime("%d.%m.%Y, %H:%M Uhr")
+    return moment.astimezone(ZoneInfo(get_settings().timezone)).strftime("%d.%m.%Y, %H:%M Uhr")
 
 
 def format_duration(seconds: float | None) -> str:

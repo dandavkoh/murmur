@@ -43,3 +43,10 @@ def test_ldap_mode_requires_service_password(monkeypatch):
     with pytest.raises(ValidationError) as exc:
         Settings(_env_file=None)
     assert "LDAP_APP_PASSWORD" in format_config_error(exc.value)
+
+
+def test_unknown_timezone_is_a_startup_error(monkeypatch):
+    monkeypatch.setenv("TIMEZONE", "Mars/Olympus")
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert "TIMEZONE" in format_config_error(exc.value)

@@ -4,8 +4,9 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import ValidationError, model_validator
+from pydantic import ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # <repo>/.env; absent inside Docker, where variables come from the environment.
@@ -30,6 +31,7 @@ class Settings(BaseSettings):
     data_dir: Path = Path("/data")
     database_url: str = "sqlite:////data/murmur.db"
     log_level: str = "INFO"
+    timezone: str = "Europe/Berlin"  # IANA name; dates in PDF and mail
 
     # --- Auth ---
     auth_mode: Literal["ldap", "dev"] = "ldap"
@@ -80,6 +82,15 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     smtp_from: str = "Murmur <murmur@manner.de>"
     pdf_include_transcript: bool = False
+
+    @field_validator("timezone")
+    @classmethod
+    def _check_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown time zone {value!r} (e.g. Europe/Berlin)") from exc
+        return value
 
     @model_validator(mode="after")
     def _check_required(self) -> "Settings":

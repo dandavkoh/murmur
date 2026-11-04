@@ -5,6 +5,8 @@ Pro Session **genau eine Phase**. Nach Abschluss die Checkboxen abhaken, `Status
 
 Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
+**Querschnitt i18n (gilt für jede Phase):** Alle sichtbaren Texte laufen von Anfang an über i18n, erst Englisch und Deutsch (siehe [frontend/AGENTS.md](../frontend/AGENTS.md#i18n)). Die Beispiel-Texte in den Phasen unten sind deutsch formuliert, im Code stehen aber nur Schlüssel in `en.json` und `de.json`. Jede Phase pflegt beide Kataloge mit.
+
 ---
 
 ## frontend01 – Projekt-Skeleton & PWA-Basis
@@ -21,6 +23,12 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 - [ ] `npm run gen:api`: `openapi-typescript` → `src/lib/api-types.ts`; dünner `fetch`-Wrapper `src/lib/api.ts` (Cookies, Fehler → typisierte Exceptions, 401 → Login)
 - [ ] TanStack Query Provider, React Router (Routen: `/login`, `/`, `/record`, `/upload`, `/m/:id`, `/settings`)
 - [ ] Fonts lokal via `@fontsource` (offline-fähig)
+- [ ] i18n-Grundlage:
+  - `i18next` + `react-i18next`, `src/lib/i18n.ts` mit Spracherkennung (Speicher → `navigator.language` → `en`) und `<html lang>`
+  - Kataloge `src/locales/en.json` + `de.json`, typisierte Schlüssel aus `en.json`
+  - Vitest: `de.json` und `en.json` haben dieselben Schlüssel und Platzhalter
+  - `lib/format.ts` für Datum/Zahl/Dauer über `Intl`
+  - API-Fehler werden über `detail.code` → `errors.<code>` übersetzt, Fallback ist `message`
 - [ ] `.vscode` ergänzen: Biome, Tailwind IntelliSense, Launch „Frontend: Chrome“, Compound „Full Stack“
 - [ ] `compose.dev.yaml` um Service `frontend` (Vite mit HMR) erweitern
 
@@ -172,6 +180,7 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 **Status:** ⬜
 **Ziel:** Release-reifes Frontend.
 
+- [ ] Settings: Sprachwahl (Englisch / Deutsch, „Automatisch“ = Browser), wirkt sofort und bleibt gespeichert
 - [ ] Settings: „Protokoll nach dem Meeting per Mail“ (Toggle, nur sichtbar wenn `mail_enabled`), Anzeige Mailadresse, Info zur Audio-Aufbewahrung, Logout, App-Version
 - [ ] Settings → „API-Zugänge“:
   - Tokens auflisten (Name, Präfix, erstellt, zuletzt genutzt, läuft ab)
@@ -181,7 +190,8 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 - [ ] Install-Hinweis (Android `beforeinstallprompt`, iOS Anleitung „Zum Home-Bildschirm“), Update-Hinweis bei neuer Version (`registerType: 'prompt'`)
 - [ ] Offline-Zustand: App-Shell lädt, Aufnahme funktioniert offline (Chunks werden gepuffert), klarer Offline-Banner
 - [ ] Barrierefreiheit (Screenreader-Labels, Fokus-Management in Dialogen), Lighthouse ≥ 90 in allen Kategorien
-- [ ] Bundle-Check (keine unnötigen Deps, Code-Splitting pro Route)
+- [ ] i18n-Abnahme: App in beiden Sprachen komplett durchklicken, keine hartcodierten Texte (Suche nach Text in JSX/`aria-label`), keine fehlenden Schlüssel, Layout hält auch längere deutsche Texte aus
+- [ ] Bundle-Check (keine unnötigen Deps, Code-Splitting pro Route, Kataloge pro Sprache lazy laden)
 - [ ] Dockerfile-Frontend-Stage final, Build landet in `app/static`
 
 **Akzeptanz:** Lighthouse-Werte erreicht; PWA auf Android und iOS installiert und nutzbar.

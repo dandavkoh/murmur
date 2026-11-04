@@ -74,7 +74,7 @@ Alternativ lädt man eine **vorhandene Audiodatei hoch**, etwa vom Diktiergerät
 - Teilen von Meetings mit Kollegen oder Teams-Freigaben
 - Kalender-Integration (Outlook/Exchange)
 - Native Apps (iOS/Android Store)
-- Mehrsprachige UI (die UI ist Deutsch, Meetings dürfen beliebige Sprachen haben)
+- Weitere UI-Sprachen über Englisch und Deutsch hinaus (die UI ist von Anfang an i18n-fähig, Meetings dürfen beliebige Sprachen haben). Backend-Texte, Mails und PDF bleiben vorerst Deutsch
 - Echtzeit-Kollaboration und Kommentare
 - Admin-Oberfläche (Konfiguration läuft über `.env`)
 

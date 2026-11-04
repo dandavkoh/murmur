@@ -269,3 +269,12 @@ def test_subject_cannot_be_split_into_header_lines(client):
     msg = mail.build_message(report, "a@b.de", b"%PDF")
     assert "\n" not in msg["Subject"] and msg["Bcc"] is None
     assert Path(pdf.file_name(report)).suffix == ".pdf"
+
+
+def test_dates_follow_the_configured_timezone(monkeypatch):
+    from datetime import UTC, datetime
+
+    moment = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
+    assert pdf.format_date(moment) == "15.01.2026, 13:00 Uhr"  # Europe/Berlin, winter
+    monkeypatch.setattr(get_settings(), "timezone", "UTC")
+    assert pdf.format_date(moment) == "15.01.2026, 12:00 Uhr"

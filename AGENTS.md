@@ -32,7 +32,7 @@ Ist eine Aufgabe einer Phase unmöglich oder unsinnig geworden: nicht stillschwe
 
 - Akzeptanzkriterien der Phase erfüllt und **selbst geprüft** (Befehle ausgeführt, nicht nur angenommen)
 - Backend: `uv run ruff check`, `uv run ruff format --check`, `uv run pytest` sind grün
-- Frontend: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` sind grün
+- Frontend: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` sind grün; keine hartcodierten UI-Texte, `en.json` und `de.json` sind deckungsgleich
 - Neue Konfiguration steht in `.env.example` **und** in architecture.md §12
 - README aktualisiert, falls sich Setup oder Befehle geändert haben
 - Keine Secrets im Repo, keine auskommentierten Codeblöcke, keine TODOs ohne Phasenbezug
@@ -48,7 +48,8 @@ Ist eine Aufgabe einer Phase unmöglich oder unsinnig geworden: nicht stillschwe
 - **WhisperLiveKit** liegt als Submodul unter `external/WhisperLiveKit`. Dort **nichts ändern**, es dient nur als API-Referenz und für optionales Self-Hosting.
 - **Sprache:**
   - **Alles im Code ist Englisch:** Bezeichner, Kommentare, Docstrings, Log-Meldungen, Testnamen, API-Pfade, JSON-Felder, Fehlercodes, Commit-Messages.
-  - Deutsch sind nur Texte, die Endnutzer sehen: UI-Texte, `message` in API-Fehlern, `meeting.error`, Mails, PDF. Dazu kommt die Projektdoku unter `docs/` und in den Markdown-Dateien.
+  - Deutsch sind nur Texte, die Endnutzer vom Backend bekommen: `message` in API-Fehlern, `meeting.error`, Mails, PDF. Dazu kommt die Projektdoku unter `docs/` und in den Markdown-Dateien.
+  - **UI-Texte im Frontend sind nie hartcodiert**, sondern laufen über i18n (Englisch und Deutsch, Details in [frontend/AGENTS.md](frontend/AGENTS.md#i18n)).
 - **Die API ist ein öffentlicher Vertrag.** Die PWA ist nur ein Client unter mehreren, auch Skripte und Geräte wie ein Raspberry Pi mit Raummikrofon nutzen sie (architecture.md §8.1).
   - Keine Frontend-Sonderrouten.
   - Jede Route ist in OpenAPI beschrieben und funktioniert mit Cookie **und** Bearer-Token.

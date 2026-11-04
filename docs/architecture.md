@@ -285,7 +285,9 @@ Bewusst weggelassen: Webhooks/Callbacks bei Fertigstellung (Polling und SSE reic
 - **Mail:**
   - Versand über `aiosmtplib`, HTML-Mail mit Kurzfassung und dem PDF als Anhang an die AD-Mailadresse des Owners.
   - Aktiv nur, wenn `SMTP_HOST` gesetzt **und** der Nutzer `email_summary` aktiviert hat.
-  - Manuell jederzeit über „Per Mail senden“ auslösbar.
+  - Manuell jederzeit über „Per Mail senden“ auslösbar (`POST …/email`, synchron, Fehler gehen an den Nutzer).
+  - Port 465 = implizites TLS, sonst STARTTLS laut `SMTP_STARTTLS`. Ein Mailfehler ändert nie den Status des Meetings.
+- **PDF-Cache:** Dateiname enthält einen Hash über das gerenderte HTML und CSS, es gibt keine Invalidierung per Hook.
 
 ## 10. Aufbewahrung
 
@@ -413,3 +415,4 @@ murmur/
 | 2026-11-04 | Live-Vorschau: eine WLK-Session pro Audio-Part, entkoppelt vom Ingest (Queue + eigener Task), Ausfall → SSE `live` mit `state: degraded`; Snapshot ≤ 1×/5 s; Stale-Erkennung über Datei-mtime | backend06: der Upload darf nie von der Vorschau abhängen; kein Chunk-Zeitstempel in der DB nötig |
 | 2026-11-04 | LLM-Anbindung: nur `llm.complete_json` (LiteLLM, JSON per Prompt, kein `response_format`), ein Reparatur-Retry; Sprecher-Vorschläge nur, wenn der Name im Transkript vorkommt; Fehler im `speakers`-Job sind nicht fatal | backend07: faktentreu auch bei Sprechernamen; `LITELLM_MODE=PRODUCTION`, damit litellm keine `.env` in `os.environ` lädt |
 | 2026-11-04 | Zusammenfassung: Single-Pass oder Map (60 % des Budgets, 2 min Überlappung, max. 25 % der Chunk-Tokens) → Reduce, hierarchisch in Gruppen von ≥ 2 Abschnitten; `due` und `owner` werden im Code gegen den zitierten Text geprüft; jede Version wird neu gespeichert, die Mail geht nur bei Version 1 | backend08: Qualitätscheck mit echtem LLM zeigte erfundene Präzision („Ende November“ → „30. November“) und abgeschnittene Reduce-Antworten bei 4096 Ausgabe-Tokens |
+| 2026-11-04 | PDF-Cache per Inhalts-Hash statt Invalidierung; `email`-Jobs fassen den Meeting-Status nie an; manueller Versand synchron mit Fehlercodes | backend09: Sprecher-Umbenennung, Titel und Template ändern das PDF, und ein fehlgeschlagener Mailjob hätte ein fertiges Meeting auf `failed`/`queued` gesetzt |

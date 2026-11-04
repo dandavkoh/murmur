@@ -127,7 +127,7 @@ def test_delete_meeting_files(data_dir):
     mid, other = str(uuid.uuid4()), str(uuid.uuid4())
     storage.append_chunk(mid, 0, b"a")
     storage.append_chunk(other, 0, b"a")
-    pdf = storage.pdf_path(mid, 1)
+    pdf = storage.pdf_path(mid, 1, "abcd1234")
     pdf.parent.mkdir(parents=True)
     pdf.write_bytes(b"%PDF")
     storage.delete_meeting_files(mid)

@@ -52,8 +52,17 @@ def part_path(meeting_id: str, idx: int, ext: str = "webm") -> Path:
     return audio_dir(meeting_id) / f"part-{idx:03d}.{ext}"
 
 
-def pdf_path(meeting_id: str, summary_version: int) -> Path:
-    return get_settings().data_dir / "pdf" / f"{_meeting_key(meeting_id)}-v{summary_version}.pdf"
+def pdf_path(meeting_id: str, summary_version: int, digest: str) -> Path:
+    """Cache file; `digest` covers everything the PDF shows (names, title, template ...)."""
+    name = f"{_meeting_key(meeting_id)}-v{summary_version}-{digest}.pdf"
+    return get_settings().data_dir / "pdf" / name
+
+
+def drop_stale_pdfs(meeting_id: str, keep: Path) -> None:
+    """After writing a PDF: remove the meeting's older cache files."""
+    for f in keep.parent.glob(f"{_meeting_key(meeting_id)}-v*.pdf"):
+        if f != keep:
+            f.unlink(missing_ok=True)
 
 
 def ext_for_mime(mime: str) -> str:

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de">
+<body style="margin:0;padding:24px;background:#F7F6FB;font-family:Inter,'Segoe UI',Arial,sans-serif;color:#16151F;">
+<div style="max-width:620px;margin:0 auto;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2DFEE;">
+  <div style="height:6px;background:#7C3AED;background-image:linear-gradient(90deg,#7C3AED,#DB2777,#EA580C);"></div>
+  <div style="padding:28px 32px;">
+    <div style="font-weight:800;font-size:15px;color:#7C3AED;">murmur<span style="color:#DB2777;">.</span></div>
+    <h1 style="margin:14px 0 4px;font-size:22px;line-height:1.25;">{{ r.title }}</h1>
+    <div style="color:#6B6880;font-size:13px;">{{ r.date }}{% if r.duration %} · {{ r.duration }}{% endif %}</div>
+    {% if r.summary %}
+    <p style="margin:20px 0 0;font-size:15px;line-height:1.55;">{{ r.summary }}</p>
+    {% endif %}
+    {% if r.decisions %}
+    <h2 style="margin:24px 0 8px;font-size:14px;color:#7C3AED;">Beschlüsse</h2>
+    <ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.5;">
+      {% for d in r.decisions %}<li style="margin-bottom:4px;">{{ d }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% if r.tasks %}
+    <h2 style="margin:24px 0 8px;font-size:14px;color:#7C3AED;">Aufgaben</h2>
+    <ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.5;">
+      {% for t in r.tasks %}
+      <li style="margin-bottom:4px;">{{ t.text }}{% if t.owner or t.due %} <span style="color:#6B6880;">({{ t.owner or "–" }}{% if t.due %}, bis {{ t.due }}{% endif %})</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <p style="margin:28px 0 0;padding-top:16px;border-top:1px solid #E2DFEE;color:#6B6880;font-size:13px;">Das vollständige Protokoll hängt als PDF an.</p>
+  </div>
+</div>
+</body>
+</html>

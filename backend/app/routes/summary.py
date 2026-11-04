@@ -1,12 +1,15 @@
 """Protocol: read the latest version, request a new one."""
 
+import asyncio
 from datetime import datetime
 
 from fastapi import APIRouter
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import update
 from sqlmodel import col, select
 
+from app import mail, pdf
 from app.deps import OwnedMeeting, SessionDep
 from app.errors import ApiError, error_responses
 from app.events import broadcaster
@@ -76,3 +79,34 @@ def regenerate_summary(meeting: OwnedMeeting, db: SessionDep) -> Meeting:
     db.refresh(meeting)
     broadcaster.publish(meeting.id, "status", status_payload(meeting))
     return meeting
+
+
+@router.get(
+    "/{meeting_id}/summary.pdf",
+    summary="Latest protocol as PDF",
+    description="Rendered from the latest version with the current speaker names; cached.",
+    response_class=FileResponse,
+    responses={200: {"content": {"application/pdf": {}}}, **error_responses(401, 404)},
+)
+async def get_summary_pdf(meeting: OwnedMeeting) -> FileResponse:
+    report = await asyncio.to_thread(pdf.load_report, meeting.id)
+    if report is None:
+        raise ApiError("summary_not_found", "Es gibt noch kein Protokoll.", 404)
+    path = await asyncio.to_thread(pdf.get_pdf, report)
+    return FileResponse(path, media_type="application/pdf", filename=pdf.file_name(report))
+
+
+@router.post(
+    "/{meeting_id}/email",
+    summary="Send the protocol by mail",
+    description="Sends the latest protocol (HTML + PDF) to the owner's AD mail address, right "
+    "now. Errors: 409 `mail_disabled` (no `SMTP_HOST`), 409 `no_email` (no address on the "
+    "account), 404 `summary_not_found`, 502 `mail_failed`.",
+    status_code=204,
+    responses=error_responses(401, 404, 409, 502),
+)
+async def send_summary_mail(meeting: OwnedMeeting) -> None:
+    try:
+        await mail.send_summary(meeting.id)
+    except mail.MailError as exc:
+        raise ApiError(exc.code, exc.message, exc.status) from exc

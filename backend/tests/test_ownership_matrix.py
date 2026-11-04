@@ -22,6 +22,8 @@ MATRIX = [
     ("PUT", "/api/meetings/{meeting_id}/speakers", {"json": {"speakers": []}}),
     ("GET", "/api/meetings/{meeting_id}/summary", {}),
     ("POST", "/api/meetings/{meeting_id}/summary/regenerate", {}),
+    ("GET", "/api/meetings/{meeting_id}/summary.pdf", {}),
+    ("POST", "/api/meetings/{meeting_id}/email", {}),
 ]
 
 

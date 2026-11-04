@@ -4,18 +4,24 @@ version = "0.1.0"
 description = "Murmur backend: meeting transcription and minutes"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "aiosmtplib>=5.1.3",
     "alembic>=1.20.1",
     "fastapi[standard]",
+    "jinja2>=3.1.6",
     "ldap3>=2.9.1",
     "litellm>=1.108.0",
     "pydantic-settings",
     "pyjwt>=2.15.1",
     "sqlmodel>=0.0.48",
+    "tzdata>=2026.6",
+    "weasyprint>=70.0",
     "websockets>=17.4",
 ]
 
 [dependency-groups]
 dev = [
+    "aiosmtpd>=1.4.6",
+    "pypdfium2>=5.14.0",
     "pytest",
     "pytest-asyncio",
     "ruff",

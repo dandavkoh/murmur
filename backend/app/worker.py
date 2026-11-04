@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import delete, update
 from sqlmodel import Session, col, select
 
-from app import speakers, storage, summarize, wlk
+from app import mail, speakers, storage, summarize, wlk
 from app.config import get_settings
 from app.db import get_engine
 from app.events import broadcaster
@@ -185,6 +185,8 @@ def _fail(
         fields = _register_failure(db, job, error, user_message)
         db.add(job)
         db.commit()
+        if job.kind == JobKind.email:  # a mail problem never changes the finished meeting
+            return None
         return job.meeting_id, fields
 
 
@@ -205,7 +207,7 @@ def _requeue_without_penalty(job_id: int) -> None:
         if job is not None and job.status == JobStatus.running:
             job.status = JobStatus.queued
             db.add(job)
-            meeting = db.get(Meeting, job.meeting_id)
+            meeting = None if job.kind == JobKind.email else db.get(Meeting, job.meeting_id)
             if meeting is not None:
                 meeting.status = MeetingStatus.queued
                 meeting.status_detail = "In der Warteschlange"
@@ -223,7 +225,7 @@ def recover_interrupted() -> int:
             job.run_after = utcnow()  # a crash is not the job's fault: no backoff
             if fields["status"] == MeetingStatus.queued:
                 fields["status_detail"] = "In der Warteschlange"
-            meeting = db.get(Meeting, job.meeting_id)
+            meeting = None if job.kind == JobKind.email else db.get(Meeting, job.meeting_id)
             if meeting is not None:
                 for key, value in fields.items():
                     setattr(meeting, key, value)
@@ -455,5 +457,10 @@ async def summarize_job(job: JobInfo) -> None:
 
 @handler(JobKind.email)
 async def email_job(job: JobInfo) -> None:
-    # ponytail: stub until backend09 (mail + PDF); keeps the queued job from failing the meeting
-    logger.info("Mail for meeting %s is not implemented yet (backend09)", job.meeting_id)
+    """Retried with backoff like any job; `_fail` keeps the meeting itself untouched."""
+    try:
+        await mail.send_summary(job.meeting_id)
+    except mail.MailError as exc:
+        if exc.code == "mail_failed":
+            raise  # transient: retry with backoff
+        logger.warning("No mail for meeting %s: %s", job.meeting_id, exc.code)

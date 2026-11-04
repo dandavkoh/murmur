@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>{{ r.title }}</title>
+<link rel="stylesheet" href="summary.css">
+</head>
+<body>
+<header class="hero">
+  <div class="brand">murmur<span class="dot">.</span></div>
+  <h1>{{ r.title }}</h1>
+  <p class="meta">
+    <span>{{ r.date }}</span>
+    {% if r.duration %}<span class="sep">·</span><span>{{ r.duration }}</span>{% endif %}
+    <span class="sep">·</span><span>Protokoll v{{ r.version }}</span>
+  </p>
+  {% if r.people %}
+  <ul class="people">
+    {% for p in r.people %}
+    <li><span class="swatch" style="background: {{ p.color }}"></span>{{ p.name }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</header>
+
+{% if r.summary %}
+<section>
+  <h2>Zusammenfassung</h2>
+  <p class="lead">{{ r.summary }}</p>
+</section>
+{% endif %}
+
+{% if r.topics %}
+<section>
+  <h2>Themen</h2>
+  {% for t in r.topics %}
+  <div class="topic">
+    <h3>{{ t.title }}</h3>
+    {% if t.summary %}<p>{{ t.summary }}</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if r.decisions %}
+<section>
+  <h2>Beschlüsse</h2>
+  <ul class="check">
+    {% for d in r.decisions %}<li>{{ d }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if r.tasks %}
+<section>
+  <h2>Aufgaben</h2>
+  <table class="tasks">
+    <thead><tr><th class="what">Was</th><th class="who">Wer</th><th class="due">Bis</th></tr></thead>
+    <tbody>
+      {% for t in r.tasks %}
+      <tr>
+        <td class="what">{{ t.text }}</td>
+        <td class="who">{{ t.owner or "–" }}</td>
+        <td class="due">{{ t.due or "–" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if r.open_points %}
+<section>
+  <h2>Offene Punkte</h2>
+  <ul class="dash">
+    {% for o in r.open_points %}<li>{{ o }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if r.next_steps %}
+<section>
+  <h2>Nächste Schritte</h2>
+  <ul class="arrow">
+    {% for n in r.next_steps %}<li>{{ n }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if r.transcript %}
+<section class="appendix">
+  <h2>Anhang: Transkript</h2>
+  {% for row in r.transcript %}
+  <div class="line">
+    <span class="t">{{ row.time }}</span>
+    <span class="s"{% if row.who %} style="color: {{ row.who.color }}"{% endif %}>{{ row.who.name if row.who else "?" }}</span>
+    <span class="x">{{ row.text }}</span>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+</body>
+</html>

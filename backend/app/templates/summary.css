@@ -1,0 +1,64 @@
+/* Murmur print layout: light-theme tokens from frontend/AGENTS.md "Design". */
+@font-face { font-family: "Inter"; font-weight: 400; src: url("../assets/fonts/inter-latin-400-normal.woff"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2013-2014, U+2018-201E, U+2022, U+2026, U+20AC; }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("../assets/fonts/inter-latin-600-normal.woff"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2013-2014, U+2018-201E, U+2022, U+2026, U+20AC; }
+@font-face { font-family: "Inter"; font-weight: 400; src: url("../assets/fonts/inter-latin-ext-400-normal.woff"); unicode-range: U+0100-02BA, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("../assets/fonts/inter-latin-ext-600-normal.woff"); unicode-range: U+0100-02BA, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 700; src: url("../assets/fonts/plus-jakarta-sans-latin-700-normal.woff"); }
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 800; src: url("../assets/fonts/plus-jakarta-sans-latin-800-normal.woff"); }
+
+:root {
+  --bg: #F7F6FB; --surface-2: #EFEDF7; --border: #E2DFEE;
+  --text: #16151F; --muted: #6B6880;
+  --primary: #7C3AED; --accent: #DB2777; --warm: #EA580C;
+}
+
+@page {
+  size: A4;
+  margin: 22mm 18mm 20mm 18mm;
+  @bottom-left { content: string(doctitle); font: 400 8pt "Inter", sans-serif; color: #6B6880; }
+  @bottom-right { content: "Seite " counter(page) " von " counter(pages); font: 400 8pt "Inter", sans-serif; color: #6B6880; }
+}
+
+html { font: 400 10pt/1.55 "Inter", sans-serif; color: var(--text); }
+body { margin: 0; }
+
+.hero { margin: -22mm -18mm 8mm; padding: 0 18mm 8mm; background: var(--bg); border-bottom: 0.3mm solid var(--border); }
+.hero::before { content: ""; display: block; height: 3mm; margin: 0 -18mm 13mm; background: linear-gradient(90deg, #7C3AED, #DB2777, #EA580C); }
+.brand { font: 800 11pt "Plus Jakarta Sans", sans-serif; color: var(--primary); letter-spacing: 0.02em; }
+.brand .dot { color: var(--accent); }
+h1 { font: 800 24pt/1.15 "Plus Jakarta Sans", sans-serif; margin: 6mm 0 2mm; string-set: doctitle content(text); }
+.meta { margin: 0; color: var(--muted); font-size: 9.5pt; }
+.meta .sep { margin: 0 2mm; }
+.people { list-style: none; padding: 0; margin: 5mm 0 0; }
+.people li { display: inline-block; margin: 0 3mm 1.5mm 0; padding: 0.8mm 3mm; background: #fff; border: 0.3mm solid var(--border); border-radius: 4mm; font-size: 9pt; }
+.swatch { display: inline-block; width: 2.4mm; height: 2.4mm; border-radius: 50%; margin-right: 1.8mm; }
+
+section { margin-top: 8mm; }
+h2 { font: 700 12pt "Plus Jakarta Sans", sans-serif; color: var(--primary); margin: 0 0 3mm; padding-bottom: 1.5mm; border-bottom: 0.3mm solid var(--border); break-after: avoid; }
+h3 { font: 600 10.5pt "Inter", sans-serif; margin: 0 0 0.8mm; break-after: avoid; }
+p { margin: 0 0 2mm; }
+.lead { font-size: 10.5pt; }
+.topic { margin-bottom: 4mm; padding-left: 3.5mm; border-left: 0.8mm solid var(--primary); break-inside: avoid; }
+.topic p { color: #3b3950; }
+
+ul { margin: 0; padding: 0; list-style: none; }
+li { position: relative; padding-left: 6mm; margin-bottom: 2mm; break-inside: avoid; }
+.people li { padding-left: 3mm; margin-bottom: 1.5mm; }
+.check li::before { content: "✓"; position: absolute; left: 0; color: #059669; font-weight: 600; }
+.dash li::before { content: "?"; position: absolute; left: 0.5mm; color: var(--warm); font-weight: 600; }
+.arrow li::before { content: "→"; position: absolute; left: 0; color: var(--accent); font-weight: 600; }
+
+table.tasks { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+.tasks th { text-align: left; background: var(--surface-2); color: var(--muted); font-weight: 600; font-size: 8.5pt; letter-spacing: 0.04em; text-transform: uppercase; padding: 2mm 3mm; }
+.tasks td { padding: 2.2mm 3mm; border-bottom: 0.3mm solid var(--border); vertical-align: top; }
+.tasks tr { break-inside: avoid; }
+.tasks thead { display: table-header-group; }
+.tasks .who { width: 28%; font-weight: 600; }
+.tasks .due { width: 22%; }
+.tasks tbody tr:nth-child(even) td { background: #FBFAFE; }
+
+.appendix { break-before: page; font-size: 8.5pt; }
+.line { display: flex; gap: 3mm; margin-bottom: 1.2mm; break-inside: avoid; }
+.line .t { flex: none; width: 14mm; color: var(--muted); font-variant-numeric: tabular-nums; }
+.line .s { flex: none; width: 26mm; font-weight: 600; }
+.line .x { flex: 1; }

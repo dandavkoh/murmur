@@ -14,6 +14,17 @@ export const router = createBrowserRouter([
       { path: "/upload", element: <StubPage titleKey="pages.upload" /> },
       { path: "/m/:id", element: <StubPage titleKey="pages.meeting" /> },
       { path: "/settings", element: <StubPage titleKey="pages.settings" /> },
+      // Dev-only component gallery; the branch is dead code in production builds.
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: "/_ui",
+              lazy: async () => ({
+                Component: (await import("./features/ui-demo/ui-demo")).UiDemo,
+              }),
+            },
+          ]
+        : []),
       { path: "*", element: <StubPage titleKey="pages.notFound" /> },
     ],
   },

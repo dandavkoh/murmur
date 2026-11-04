@@ -1,17 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
+import { LayoutList, Mic, Settings, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { NavLink, Outlet } from "react-router";
+import { Outlet, useLocation } from "react-router";
 import { api } from "../lib/api";
 import type { components } from "../lib/api-types";
+import { AppBar } from "./ui/app-bar";
+import { AuroraBackground } from "./ui/aurora-background";
+import { BottomNav, type NavItem } from "./ui/bottom-nav";
+import { PageTransition } from "./ui/motion";
 
 type Health = components["schemas"]["HealthOut"];
-
-const NAV = [
-  { to: "/", key: "nav.home" },
-  { to: "/record", key: "nav.record" },
-  { to: "/upload", key: "nav.upload" },
-  { to: "/settings", key: "nav.settings" },
-] as const;
 
 function ApiStatus() {
   const { t } = useTranslation();
@@ -30,28 +28,24 @@ function ApiStatus() {
 
 export function Shell() {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const items: NavItem[] = [
+    { to: "/", label: t("nav.home"), icon: LayoutList },
+    { to: "/upload", label: t("nav.upload"), icon: Upload },
+    { to: "/record", label: t("nav.record"), icon: Mic, primary: true },
+    { to: "/settings", label: t("nav.settings"), icon: Settings },
+  ];
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pt-[env(safe-area-inset-top)]">
-      <header className="py-4">
-        <span className="bg-gradient-to-br from-primary via-accent to-warm bg-clip-text font-display text-xl font-bold text-transparent">
-          Murmur
-        </span>
-      </header>
-      <main className="flex-1 space-y-4">
-        <Outlet />
+    <div className="relative isolate min-h-dvh">
+      <AuroraBackground />
+      <AppBar />
+      <main className="mx-auto max-w-2xl space-y-4 px-4 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+        <PageTransition key={pathname}>
+          <Outlet />
+        </PageTransition>
         <ApiStatus />
       </main>
-      <nav className="flex justify-around border-t border-border py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        {NAV.map(({ to, key }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className="min-h-11 min-w-11 px-3 py-2 text-sm text-muted focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:text-text"
-          >
-            {t(key)}
-          </NavLink>
-        ))}
-      </nav>
+      <BottomNav items={items} ariaLabel={t("nav.label")} />
     </div>
   );
 }

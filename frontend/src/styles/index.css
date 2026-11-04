@@ -2,10 +2,11 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/plus-jakarta-sans";
 
-/* Minimal tokens for the shell; frontend02 adds the full design system (light theme, radii, shadows). */
-@theme {
+/* Design tokens. Dark is the default; the light values are swapped in below via prefers-color-scheme. */
+@theme static {
   --color-bg: #0b0b14;
   --color-surface: #151522;
+  --color-surface-2: #1e1e2f;
   --color-border: #2a2a3d;
   --color-text: #f3f2fa;
   --color-muted: #9a98b0;
@@ -13,18 +14,203 @@
   --color-accent: #f472b6;
   --color-warm: #fb923c;
   --color-success: #34d399;
+  --color-warning: #fbbf24;
   --color-danger: #f87171;
+  /* Text on aurora/primary fills: white fails AA on the dark-mode palette, so dark mode uses ink. */
+  --color-on-primary: #0b0b14;
+
+  /* Speaker palette (8 distinguishable hues); label A, B, … maps deterministically. */
+  --color-speaker-1: #a78bfa;
+  --color-speaker-2: #f472b6;
+  --color-speaker-3: #fb923c;
+  --color-speaker-4: #34d399;
+  --color-speaker-5: #38bdf8;
+  --color-speaker-6: #fbbf24;
+  --color-speaker-7: #f87171;
+  --color-speaker-8: #2dd4bf;
+
   --font-sans: "Inter Variable", system-ui, sans-serif;
   --font-display: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+
+  --radius-control: 12px;
+  --radius-card: 20px;
+  --radius-sheet: 28px;
+
+  --shadow-glow: 0 10px 40px -10px rgb(139 92 246 / 0.35);
+  --shadow-glow-accent: 0 10px 40px -10px rgb(244 114 182 / 0.4);
+  --shadow-glow-warm: 0 10px 40px -10px rgb(251 146 60 / 0.45);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 12px 32px -16px rgb(0 0 0 / 0.6);
+  --shadow-sheet: 0 -20px 60px -20px rgb(0 0 0 / 0.7);
+
+  --text-display: 2.25rem;
+  --text-display--line-height: 1.1;
+  --text-display--letter-spacing: -0.03em;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.2;
+  --text-title--letter-spacing: -0.02em;
+  --text-heading: 1.125rem;
+  --text-heading--line-height: 1.35;
+
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-aura: aura 2s ease-out infinite;
+  --animate-aurora-a: aurora-a 28s ease-in-out infinite alternate;
+  --animate-aurora-b: aurora-b 34s ease-in-out infinite alternate;
+  --animate-bar: bar 1.1s ease-in-out infinite;
+
+  @keyframes shimmer {
+    to {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes aura {
+    0% {
+      transform: scale(1);
+      opacity: 0.55;
+    }
+    100% {
+      transform: scale(1.7);
+      opacity: 0;
+    }
+  }
+  @keyframes aurora-a {
+    to {
+      transform: translate3d(12%, 8%, 0) scale(1.15);
+    }
+  }
+  @keyframes aurora-b {
+    to {
+      transform: translate3d(-10%, -6%, 0) scale(1.1);
+    }
+  }
+  @keyframes bar {
+    0%,
+    100% {
+      transform: scaleY(0.35);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --color-bg: #f7f6fb;
+    --color-surface: #ffffff;
+    --color-surface-2: #efedf7;
+    --color-border: #e2dfee;
+    --color-text: #16151f;
+    --color-muted: #6b6880;
+    --color-primary: #7c3aed;
+    --color-accent: #db2777;
+    --color-warm: #ea580c;
+    --color-success: #059669;
+    --color-warning: #d97706;
+    --color-danger: #dc2626;
+    --color-on-primary: #ffffff;
+
+    --color-speaker-1: #7c3aed;
+    --color-speaker-2: #db2777;
+    /* Darker than the status colours so white initials keep AA contrast. */
+    --color-speaker-3: #c2410c;
+    --color-speaker-4: #047857;
+    --color-speaker-5: #0369a1;
+    --color-speaker-6: #b45309;
+    --color-speaker-7: #dc2626;
+    --color-speaker-8: #0f766e;
+
+    --shadow-glow: 0 10px 40px -10px rgb(124 58 237 / 0.35);
+    --shadow-glow-accent: 0 10px 40px -10px rgb(219 39 119 / 0.35);
+    --shadow-glow-warm: 0 10px 40px -10px rgb(234 88 12 / 0.4);
+    --shadow-card: 0 1px 2px rgb(22 21 31 / 0.04), 0 12px 32px -16px rgb(60 40 120 / 0.2);
+    --shadow-sheet: 0 -20px 60px -20px rgb(60 40 120 / 0.35);
+  }
+}
+
+:root {
+  color-scheme: dark light;
 }
 
 html {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
+}
+
+/* Visible keyboard focus everywhere; components only add shape (radius). */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-primary) 40%, transparent);
+}
+
+/* Aurora gradient: the brand mark. Used for the record button, wordmark, active states, progress. */
+@utility bg-aurora {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-primary),
+    var(--color-accent),
+    var(--color-warm)
+  );
+}
+@utility text-aurora {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-primary),
+    var(--color-accent),
+    var(--color-warm)
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/* Surface with a 1px aurora hairline border. */
+@utility aurora-border {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
+    linear-gradient(135deg, var(--color-primary), var(--color-accent), var(--color-warm)) border-box;
+}
+
+/* Shimmer sweep for running jobs and skeletons: only a transform is animated. */
+@utility shimmer {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(
+      100deg,
+      transparent 20%,
+      color-mix(in oklab, var(--color-text) 14%, transparent) 50%,
+      transparent 80%
+    );
+    animation: var(--animate-shimmer);
+  }
+}
+
+/* No loops and no slides when the user asks for less motion (Motion handles its own via MotionConfig). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

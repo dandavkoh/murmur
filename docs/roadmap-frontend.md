@@ -50,19 +50,30 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## frontend02 – Design-System & Motion
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Ein eigenständiger, hochwertiger Look als Basis aller Screens.
 
-- [ ] Design-Tokens in `src/styles/index.css` (`@theme`) gemäß [frontend/AGENTS.md](../frontend/AGENTS.md#design): Farben (Aurora-Verlauf), Radien, Schatten, Typo-Skala. Dark (Default) + Light über `prefers-color-scheme`.
-- [ ] UI-Komponenten in `src/components/ui/`: `Button` (primary/ghost/danger, Loading), `Card`, `Badge`/`StatusChip`, `Input`, `Sheet` (Bottom-Sheet), `Dialog`, `Toast`, `Skeleton`, `EmptyState`, `ProgressRing`, `AppBar`, `BottomNav`
-- [ ] Motion-Grundlagen: Seitenübergänge, gestaffelte Listen, Press-Feedback (scale 0.97), `prefers-reduced-motion` respektiert
-- [ ] Hintergrund: dezente animierte Aurora-Gradient-Fläche (CSS, GPU-freundlich)
-- [ ] Safe-Area-Insets (iPhone Notch/Home-Indicator), Touch-Ziele ≥ 44 px
-- [ ] Interne Demo-Route `/_ui` (nur in Dev) mit allen Komponenten
+- [x] Design-Tokens in `src/styles/index.css` (`@theme`) gemäß [frontend/AGENTS.md](../frontend/AGENTS.md#design): Farben (Aurora-Verlauf), Radien, Schatten, Typo-Skala. Dark (Default) + Light über `prefers-color-scheme`.
+- [x] UI-Komponenten in `src/components/ui/`: `Button` (primary/ghost/danger, Loading), `Card`, `Badge`/`StatusChip`, `Input`, `Sheet` (Bottom-Sheet), `Dialog`, `Toast`, `Skeleton`, `EmptyState`, `ProgressRing`, `AppBar`, `BottomNav`
+- [x] Motion-Grundlagen: Seitenübergänge, gestaffelte Listen, Press-Feedback (scale 0.97), `prefers-reduced-motion` respektiert
+- [x] Hintergrund: dezente animierte Aurora-Gradient-Fläche (CSS, GPU-freundlich)
+- [x] Safe-Area-Insets (iPhone Notch/Home-Indicator), Touch-Ziele ≥ 44 px
+- [x] Interne Demo-Route `/_ui` (nur in Dev) mit allen Komponenten
 
 **Akzeptanz:** `/_ui` sieht auf 375 px und Desktop stimmig aus, in Dark und Light; keine Layout-Sprünge; a11y-Basics (Fokus-Ringe, Labels, Kontrast AA).
 
-**Notizen:** –
+**Notizen:**
+- Neue Dependencies: `motion` (laut Stack vorgesehen) und `lucide-react` (Icons, laut Stack). Beide sind tree-shaken, das Haupt-Bundle liegt bei ca. 172 KB gzip.
+- Tokens stehen in `@theme static` (sonst entfernt Tailwind ungenutzte Variablen, z. B. die Sprecherfarben). Light-Werte kommen per `prefers-color-scheme` auf `:root`. Dazu kamen `--color-on-primary` (Text auf Aurora/Primär: Dunkel in Dark, Weiß in Light, weil Weiß auf der Dark-Palette AA verfehlt) und `--color-speaker-1…8`. Die Light-Sprecherfarben 3, 4, 5, 8 sind dunkler als die Statusfarben, damit weiße Initialen AA halten.
+- Der primäre Button nutzt den Verlauf nur von Primary nach Accent: Weiß auf dem Orange-Ende des Aurora-Verlaufs verfehlt in Light AA. Der volle Aurora-Verlauf (3 Stopps) bleibt für Record-Button, Wortmarke, Fortschritt und Rahmen (nur Icons/große Flächen).
+- `StatusChip` nimmt direkt den Backend-`MeetingStatus`, Text bleibt in Textfarbe (AA), der Ton zeigt sich in Punkt, Füllung und Ring. `Badge` ist die generische Variante.
+- `Sheet` und `Dialog` basieren auf nativem `<dialog>` (Fokusfalle, Esc, inerter Hintergrund) und AnimatePresence; das Sheet lässt sich am Griff nach unten wegziehen.
+- Zusätzlich zur Liste: `RecordButton` (Aura nur während der Aufnahme, die audio-reaktive Wellenform folgt mit der Aufnahme-Phase), `WaveMark`/`Wordmark`, `AuroraBackground`, `Reveal`/`PageTransition`, `SpeakerBadge` + `lib/speaker-colors.ts`, `ToastProvider`/`useToast`. `BottomNav` ist ein schwebendes Glas-Dock mit erhöhtem Record-Button; `Shell` nutzt jetzt AppBar, BottomNav und Aurora-Hintergrund.
+- Reduced Motion: `MotionConfig reducedMotion="user"` (keine Slides/Scales, Fades bleiben) plus CSS-Regel, die Loops beendet; Aura-Ringe sind dann ausgeblendet. Nicht im Browser-Emulator geprüft (keine Emulation verfügbar), nur per Code.
+- `/_ui` ist nur in Dev vorhanden (`import.meta.env.DEV`, im Prod-Bundle nicht enthalten, geprüft). Geprüft per Screenshot: 375 px und Desktop, Dark und Light (Light-Desktop nur oben). Kontrast per Rechnung geprüft, nicht mit einem Tool gemessen.
+- Biome meldet 5 Warnungen (`!important` im Reduced-Motion-Block); hier gewollt, da die Regel alle Animationen überstimmen soll.
+- Der ProgressRing animiert `stroke-dashoffset` (nicht nur transform/opacity), bewusst für einen kleinen SVG-Ring (Kommentar im Code).
+- `.claude/launch.json` (Preview-Konfiguration) wurde angelegt, aber nicht committet.
 
 ---
 

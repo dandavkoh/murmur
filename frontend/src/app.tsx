@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "motion/react";
 import { RouterProvider } from "react-router";
+import { ToastProvider } from "./components/ui/toast";
 import { ApiError } from "./lib/api";
 import { router } from "./routes";
 
@@ -16,7 +18,12 @@ const queryClient = new QueryClient({
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      {/* "user": slides and scales are skipped under prefers-reduced-motion, opacity fades stay. */}
+      <MotionConfig reducedMotion="user">
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </MotionConfig>
     </QueryClientProvider>
   );
 }

@@ -249,7 +249,7 @@ Die Umsetzung erfolgt in kleinen, abgeschlossenen Phasen, jeweils eine pro Agent
 | Frontend | `frontend01` … `frontend09` | [docs/roadmap-frontend.md](docs/roadmap-frontend.md) |
 | Integration | `integration01` … `integration04` | [docs/roadmap-integration.md](docs/roadmap-integration.md) |
 
-Neue Session starten und z. B. sagen: **„starte phase backend01“**. Der Agent liest [AGENTS.md](AGENTS.md), setzt genau diese Phase um, prüft die Akzeptanzkriterien und hakt sie in der Roadmap ab.
+Neue Session starten und den passenden Prompt aus [docs/session-prompts.md](docs/session-prompts.md) einfügen, kurz: **„starte phase backend01“**. Der Agent liest [AGENTS.md](AGENTS.md), setzt genau diese Phase um, prüft die Akzeptanzkriterien und hakt sie in der Roadmap ab.
 
 ## Troubleshooting
 

@@ -13,7 +13,7 @@ Murmur ist eine PWA, mit der man Meetings aufnimmt oder Audiodateien hochlädt. 
 
 ## Phasen-Workflow
 
-Der Nutzer startet Arbeit mit Sätzen wie **„starte phase backend03“**. Dann gilt:
+Der Nutzer startet Arbeit mit Sätzen wie **„starte phase backend03“**, meist mit dem passenden Prompt aus [docs/session-prompts.md](docs/session-prompts.md). Dann gilt:
 
 1. **Genau diese Phase** umsetzen, keine Arbeit aus späteren Phasen vorziehen.
 2. Prüfen, dass alle vorherigen Phasen ✅ sind. Falls nicht: Nutzer darauf hinweisen und fragen, bevor du loslegst.

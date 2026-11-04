@@ -25,6 +25,7 @@ _REPAIR_PROMPT = (
     "Answer again with ONLY the corrected JSON object, nothing else."
 )
 MAX_PROBLEM_LEN = 1000
+DEFAULT_TEMPERATURE = 0.1  # low: facts, not prose; change via LLM_EXTRA_PARAMS (null = send none)
 
 
 class LLMError(Exception):
@@ -58,14 +59,16 @@ def _parse[T: BaseModel](raw: str, schema: type[T]) -> T:
 async def _ask(messages: list[dict[str, Any]]) -> str:
     s = get_settings()
     kwargs: dict[str, Any] = {
+        "temperature": DEFAULT_TEMPERATURE,
+        **(s.llm_extra_params or {}),  # may replace the temperature; the settings below always win
         "model": s.llm_model,
         "messages": messages,
         "api_base": s.llm_api_base,
         # a keyless OpenAI-compatible server still needs *some* key for the client library
         "api_key": s.llm_api_key or "not-needed",
-        "temperature": s.llm_temperature,
         "max_tokens": s.llm_max_output_tokens,
         "timeout": s.llm_timeout_seconds,
+        "drop_params": True,  # parameters this model does not support are dropped, not an error
     }
     if s.llm_extra_body:
         kwargs["extra_body"] = s.llm_extra_body  # passed through unchanged

@@ -167,7 +167,7 @@ Sprecher-Labels werden auf `A`, `B`, `C` … normalisiert, unabhängig davon, wa
 ### Anbindung
 
 - **Ausschließlich über LiteLLM** (Python-SDK, kein Proxy), gekapselt in **einer** Funktion `llm.complete_json(messages, schema)`.
-  - Der Anbieter wird nur über `.env` gewählt: `LLM_MODEL`, `LLM_API_BASE`, `LLM_API_KEY`, optional `LLM_EXTRA_BODY` (JSON, wird unverändert durchgereicht, z. B. um den Thinking-Modus eines Modells abzuschalten).
+  - Der Anbieter wird nur über `.env` gewählt: `LLM_MODEL`, `LLM_API_BASE`, `LLM_API_KEY`, optional `LLM_EXTRA_BODY` (JSON, wird unverändert durchgereicht, z. B. um den Thinking-Modus eines Modells abzuschalten) und `LLM_EXTRA_PARAMS` (JSON, LiteLLM-Parameter wie `reasoning_effort`; was das Modell nicht unterstützt, lässt LiteLLM weg).
   - Kein anbieterspezifischer Code.
 - **Default:** `LLM_MODEL=openai/nvidia/Qwen3.8-27B-NVFP4`, `LLM_API_BASE=http://mai01.manner.local:8000/v1`.
 - Weitere Beispiele: `openrouter/anthropic/claude-sonnet-…`, `anthropic/claude-…`, `gpt-…`.
@@ -197,7 +197,7 @@ Das Transkript wird kompakt formatiert, eine Zeile pro Segment:
    - Sprecher **nur** als `@A`, `@B` referenzieren.
 7. **Sprechernamen:** Das LLM verwendet nur Platzhalter (`@A`). Frontend und PDF ersetzen sie beim Anzeigen durch die zugeordneten Namen. **Umbenennen erfordert daher keinen neuen LLM-Lauf.**
 8. Prompts liegen als Dateien unter `backend/app/prompts/` und werden versioniert.
-9. `temperature` niedrig (Default `0.1`).
+9. `temperature` niedrig (Vorgabe `0.1`, änderbar über `LLM_EXTRA_PARAMS`).
 
 ### Schema `summary.content`
 
@@ -342,9 +342,9 @@ Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend0
 | `LLM_API_KEY` | – | |
 | `LLM_CONTEXT_TOKENS` | `32768` | An das Modell/den Server anpassen |
 | `LLM_MAX_OUTPUT_TOKENS` | `4096` | |
-| `LLM_TEMPERATURE` | `0.1` | |
 | `LLM_TIMEOUT_SECONDS` | `600` | |
 | `LLM_EXTRA_BODY` | – | JSON, wird unverändert durchgereicht |
+| `LLM_EXTRA_PARAMS` | – | JSON mit weiteren LiteLLM-Parametern (z. B. `reasoning_effort`, `top_p`, `temperature`); nicht unterstützte werden verworfen (`drop_params`), Kernparameter nicht überschreibbar. Einzige Vorgabe: `temperature` 0.1, `{"temperature": null}` sendet keine |
 | `SUMMARY_LANGUAGE` | `de` | |
 | `WORKER_ENABLED` | `true` | `false` = Job-Worker nicht starten (Tests/Skripte) |
 | `WORKER_CONCURRENCY` | `1` | |

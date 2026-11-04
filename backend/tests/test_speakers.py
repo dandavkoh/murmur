@@ -111,6 +111,31 @@ async def test_extra_body_is_passed_through_unchanged(fake_llm, monkeypatch):
     assert fake_llm.calls[0]["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
 
 
+async def test_extra_params_temperature_default_and_drop_params(fake_llm, monkeypatch):
+    from app.config import get_settings
+
+    s = get_settings()
+    ask = [{"role": "user", "content": "x"}]
+    fake_llm.replies = [REPLY]
+    await llm.complete_json(ask, speakers.Suggestions)
+    assert fake_llm.calls[0]["temperature"] == llm.DEFAULT_TEMPERATURE
+    assert fake_llm.calls[0]["drop_params"] is True
+
+    monkeypatch.setattr(s, "llm_extra_params", {"reasoning_effort": "low", "model": "evil"})
+    await llm.complete_json(ask, speakers.Suggestions)
+    call = fake_llm.calls[1]
+    assert call["reasoning_effort"] == "low"
+    assert call["model"] == s.llm_model  # extra params cannot override the core settings
+
+    monkeypatch.setattr(s, "llm_extra_params", {"temperature": 0.7})
+    await llm.complete_json(ask, speakers.Suggestions)
+    assert fake_llm.calls[2]["temperature"] == 0.7
+
+    monkeypatch.setattr(s, "llm_extra_params", {"temperature": None})
+    await llm.complete_json(ask, speakers.Suggestions)
+    assert fake_llm.calls[3]["temperature"] is None  # litellm sends nothing for None
+
+
 async def test_speakers_job_failure_is_not_fatal(client, fake_llm):
     login(client)
     mid = make_meeting(owner_id=_alice_id())

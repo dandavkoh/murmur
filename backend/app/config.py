@@ -56,9 +56,12 @@ class Settings(BaseSettings):
     llm_api_key: str | None = None
     llm_context_tokens: int = 32768
     llm_max_output_tokens: int = 4096
-    llm_temperature: float = 0.1
     llm_timeout_seconds: int = 600
     llm_extra_body: dict[str, Any] | None = None  # JSON object, passed through unchanged
+    # JSON object of further LiteLLM parameters, e.g. {"reasoning_effort": "low", "top_p": 0.9};
+    # LiteLLM maps them per provider and drops those the model does not support. The only
+    # default is temperature 0.1 (llm.DEFAULT_TEMPERATURE); `"temperature": null` sends none
+    llm_extra_params: dict[str, Any] | None = None
     summary_language: str = "de"
 
     # --- Jobs, retention, uploads ---

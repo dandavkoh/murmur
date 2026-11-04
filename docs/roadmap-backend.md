@@ -36,18 +36,25 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## backend02 – Datenbank, Modelle, Storage
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Datenmodell aus architecture.md §3 inkl. Migrationen und Dateiablage.
 
-- [ ] SQLModel-Modelle in `app/models.py`: `User`, `Meeting`, `AudioPart`, `Segment`, `Speaker`, `Summary`, `Job` (Enums für Status/Source/Kind)
-- [ ] `app/db.py`: Engine aus `DATABASE_URL`, SQLite mit `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout`; Session-Dependency
-- [ ] Alembic eingerichtet (`backend/migrations`), erste Migration; beim App-Start `alembic upgrade head`
-- [ ] `app/storage.py`: Pfade unter `DATA_DIR/audio/<meeting_id>/`, `append_chunk`, `delete_meeting_files`, Größenprüfung `MAX_UPLOAD_MB`
-- [ ] Tests: Migration auf leere DB, CRUD-Smoke, Storage-Append
+- [x] SQLModel-Modelle in `app/models.py`: `User`, `Meeting`, `AudioPart`, `Segment`, `Speaker`, `Summary`, `Job` (Enums für Status/Source/Kind)
+- [x] `app/db.py`: Engine aus `DATABASE_URL`, SQLite mit `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout`; Session-Dependency
+- [x] Alembic eingerichtet (`backend/migrations`), erste Migration; beim App-Start `alembic upgrade head`
+- [x] `app/storage.py`: Pfade unter `DATA_DIR/audio/<meeting_id>/`, `append_chunk`, `delete_meeting_files`, Größenprüfung `MAX_UPLOAD_MB`
+- [x] Tests: Migration auf leere DB, CRUD-Smoke, Storage-Append
 
 **Akzeptanz:** Frische DB entsteht automatisch beim Start; Tests grün.
 
-**Notizen:** –
+**Notizen:**
+- Zusätzlich zu den Aufgaben: Tabelle `api_token` und `user.ad_checked_at` (architecture.md §3) sind bereits im Modell und in der ersten Migration `0001`; backend03 braucht dafür keine neue Migration.
+- Fremdschlüssel mit `ON DELETE CASCADE`; Meeting löschen entfernt Segmente, Sprecher, Summaries, Jobs, Audio-Parts. Dateien löscht `storage.delete_meeting_files` (Aufrufer muss beides tun).
+- Zeitstempel sind UTC-aware (`models.utcnow`, SQLModel `UTCDateTime`).
+- `MAX_UPLOAD_MB` gilt pro Meeting (Summe aller Audiodateien); `append_chunk` schreibt bei Überschreitung nichts. Meeting-IDs werden als UUID validiert (Schutz vor Path-Traversal).
+- Migration läuft im Lifespan (`run_migrations`), nicht beim Import; `alembic.ini` + `migrations/env.py` lesen `DATABASE_URL` aus den Settings. Keine neue Konfiguration nötig.
+- Zusatz in `storage.py`: `delete_audio` (nur Rohaudio, für Retention), `pdf_path`, `audio_size`.
+
 
 ---
 

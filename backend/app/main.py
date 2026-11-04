@@ -1,12 +1,15 @@
 """App factory: /api router, optional static frontend with SPA fallback."""
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
 from app.config import get_settings
+from app.db import run_migrations
 from app.logging_setup import setup_logging
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -32,10 +35,16 @@ def _mount_spa(app: FastAPI, static_dir: Path) -> None:
         return FileResponse(root / "index.html")
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    run_migrations()
+    yield
+
+
 def create_app(static_dir: Path = STATIC_DIR) -> FastAPI:
     settings = get_settings()
     setup_logging(settings.log_level)
-    app = FastAPI(title="Murmur", openapi_url="/openapi.json", docs_url="/docs")
+    app = FastAPI(title="Murmur", openapi_url="/openapi.json", docs_url="/docs", lifespan=lifespan)
     app.include_router(api)
     if (static_dir / "index.html").is_file():
         _mount_spa(app, static_dir)

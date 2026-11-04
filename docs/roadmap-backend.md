@@ -1,0 +1,233 @@
+# Roadmap Backend
+
+Reihenfolge: **backend01 → backend10**, danach Frontend und dann Integration (siehe [AGENTS.md](../AGENTS.md)).
+Pro Session wird **genau eine Phase** umgesetzt. Nach Abschluss die Checkboxen abhaken, `Status` auf ✅ setzen und unter „Notizen“ festhalten, was vom Plan abweicht.
+
+Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
+
+---
+
+## backend01 – Projekt-Skeleton & Tooling
+
+**Status:** ⬜
+**Ziel:** Lauffähiges, leeres FastAPI-Backend mit Config, Tests, Lint und Docker-Basis.
+
+- [ ] Git-Submodul prüfen bzw. anlegen: `git submodule add https://github.com/QuentinFuxa/WhisperLiveKit external/WhisperLiveKit`
+- [ ] `backend/pyproject.toml` mit uv (Python 3.13). Deps: `fastapi[standard]`, `pydantic-settings`. Dev-Deps: `pytest`, `pytest-asyncio`, `ruff`.
+- [ ] `app/main.py` (App-Factory, `/api` Router, `GET /api/health`), `app/config.py` (`Settings` per pydantic-settings, **alle** Variablen aus architecture.md §12, Validierung von Pflichtfeldern)
+- [ ] `.env.example` im Repo-Root: vollständig und kommentiert, gruppiert wie architecture.md §12. LDAP-Werte als Beispiel, **Passwörter leer**.
+- [ ] Statisches Ausliefern von `app/static` mit SPA-Fallback (wenn das Verzeichnis existiert)
+- [ ] Logging-Setup (`LOG_LEVEL`, strukturierte einzeilige Logs)
+- [ ] `ruff` Config (lint + format), `pytest` Config, erster Test für `/api/health`
+- [ ] `Dockerfile` (Root, Multi-Stage vorbereitet; Frontend-Stage darf noch fehlen bzw. optional sein), `compose.yaml` mit Service `app` + Volume `murmur-data`
+- [ ] `.vscode/`: `extensions.json`, `settings.json` (Ruff als Python-Formatter, Interpreter `backend/.venv`), `launch.json` („Backend: FastAPI“ mit debugpy), `tasks.json`
+
+**Akzeptanz:** `cd backend && uv run fastapi dev app/main.py` startet; `uv run pytest` und `uv run ruff check` sind grün; `docker compose up --build` liefert `GET /api/health` → `200`.
+
+**Notizen:** –
+
+---
+
+## backend02 – Datenbank, Modelle, Storage
+
+**Status:** ⬜
+**Ziel:** Datenmodell aus architecture.md §3 inkl. Migrationen und Dateiablage.
+
+- [ ] SQLModel-Modelle in `app/models.py`: `User`, `Meeting`, `AudioPart`, `Segment`, `Speaker`, `Summary`, `Job` (Enums für Status/Source/Kind)
+- [ ] `app/db.py`: Engine aus `DATABASE_URL`, SQLite mit `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout`; Session-Dependency
+- [ ] Alembic eingerichtet (`backend/migrations`), erste Migration; beim App-Start `alembic upgrade head`
+- [ ] `app/storage.py`: Pfade unter `DATA_DIR/audio/<meeting_id>/`, `append_chunk`, `delete_meeting_files`, Größenprüfung `MAX_UPLOAD_MB`
+- [ ] Tests: Migration auf leere DB, CRUD-Smoke, Storage-Append
+
+**Akzeptanz:** Frische DB entsteht automatisch beim Start; Tests grün.
+
+**Notizen:** –
+
+---
+
+## backend03 – Authentifizierung (LDAP/AD) & Ownership
+
+**Status:** ⬜
+**Ziel:** Login mit Windows-Konto, Session-Cookie, und eine zentrale Ownership-Prüfung.
+
+- [ ] `app/auth.py`: LDAP-Flow nach architecture.md §8 mit `ldap3`. Filter-Escaping (`escape_filter_chars`), optional `LDAP_USE_TLS` (LDAPS/StartTLS), optional `LDAP_REQUIRED_GROUP`.
+- [ ] `AUTH_MODE=dev` mit `DEV_USERS`, lautes Warn-Log beim Start
+- [ ] Session-JWT (HS256, `SESSION_SECRET`) im Cookie `murmur_session` (HttpOnly, Secure außer bei localhost-Dev, SameSite=Lax)
+- [ ] Routen: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`. User-Upsert beim Login (Username lowercase).
+- [ ] `GET/PATCH /me/settings` (`email_summary`)
+- [ ] `app/deps.py`: `current_user` (Session-Cookie **oder** `Authorization: Bearer`), `owned_meeting(meeting_id)` → 404 wenn fremd/unbekannt
+- [ ] Persönliche API-Tokens nach architecture.md §8.1:
+  - Modell `ApiToken` + Migration, Hash-only-Speicherung
+  - `GET/POST/DELETE /me/tokens`
+  - `API_TOKEN_MAX_DAYS`, `last_used_at`
+  - AD-Abgleich bei Token-Nutzung höchstens alle 24 h (`user.ad_checked_at`)
+- [ ] Einheitliches Fehlerformat `{"detail": {"code", "message"}}` (Exception-Handler)
+- [ ] Login-Bremse (5 Fehlversuche → 5 min, in-memory)
+- [ ] `GET /directory/search?q=` (Service-Bind, max. 10 Treffer: Name, Mail; Escaping!)
+- [ ] Tests:
+  - Dev-Login, falsches Passwort, Sperre
+  - `/auth/me` ohne Cookie → 401
+  - LDAP-Flow gegen `ldap3` MOCK_SYNC-Strategie
+  - Token: gültig, widerrufen, abgelaufen, deaktiviertes AD-Konto → 401
+
+**Akzeptanz:** Login per Dev-User und (manuell geprüft) per echtem AD-Konto funktioniert; `curl -H "Authorization: Bearer mur_…" /api/auth/me` liefert den Token-Besitzer; Tests grün. Passwörter und Tokens tauchen nirgends in Logs auf.
+
+**Notizen:** –
+
+---
+
+## backend04 – Meetings-API & Audio-Ingest
+
+**Status:** ⬜
+**Ziel:** Meetings anlegen, Audio per Chunk-Protokoll empfangen (live & Upload), verwalten.
+
+- [ ] `POST /meetings`, `GET /meetings` (Cursor-Pagination, Suche `q` über Titel), `GET/PATCH/DELETE /meetings/{id}`
+- [ ] Chunk-Protokoll nach architecture.md §4: `GET /parts/{part}`, `PUT /parts/{part}/chunks/{seq}` (idempotent, 409 mit `next_seq`). Neuer Part schließt den vorherigen.
+- [ ] `POST /meetings/{id}/finish`: Parts schließen, `duration_s` per `ffprobe` bestimmen, Job `transcribe` einreihen, Status `queued`
+- [ ] `GET /meetings/{id}/audio` mit HTTP-Range (für mehrere Parts: on demand per ffmpeg zu einer Datei zusammenfügen und cachen)
+- [ ] `GET /config` (Feature-Flags)
+- [ ] Löschen entfernt DB-Zeilen + Dateien
+- [ ] **Ownership-Testmatrix:** Für jede Meeting-Route bekommt User B für Meetings von A eine 404
+- [ ] Tests: Chunk-Reihenfolge, Duplikat, Lücke → 409, Größenlimit, zwei Parts
+
+**Akzeptanz:** Mit `curl` und einem API-Token lässt sich eine WAV-Datei in Slices **und** als einzelner Chunk hochladen und abschließen (Ablauf aus architecture.md §8.1); Meeting steht auf `queued`; Ownership-Matrix grün (mit Cookie und Token).
+
+**Notizen:** –
+
+---
+
+## backend05 – Job-Worker & Transkriptions-Pipeline
+
+**Status:** ⬜
+**Ziel:** Neustart-sicherer Worker, der gespeichertes Audio über WhisperLiveKit transkribiert.
+
+- [ ] **Spike zuerst** (Ergebnis in architecture.md §14 eintragen): WLK-Code in `external/WhisperLiveKit` lesen und gegen `WLK_BASE_URL` testen.
+  - Eingabeformat am `/asr`-WS (webm/opus vs. PCM), Endesignal, Form der `lines`/Sprecher-IDs, Sprachparameter
+  - Verhalten bei 1–4 h Audio und bei schneller-als-Echtzeit-Einspeisung
+  - Vergleich mit `POST /v1/audio/transcriptions` (`diarized_json`)
+  - Entscheidung WS vs. Batch dokumentieren
+- [ ] `app/worker.py`:
+  - asyncio-Loop im Lifespan, `WORKER_CONCURRENCY`
+  - Job-Claim atomar (`UPDATE … WHERE status='queued' … RETURNING`)
+  - Retry mit Backoff, `JOB_MAX_ATTEMPTS`
+  - beim Start `running` → `queued`
+  - `POST /meetings/{id}/retry`
+- [ ] `app/events.py`: In-Process-Broadcaster (pro Meeting `asyncio.Queue`s); `GET /meetings/{id}/events` als SSE mit initialem Status-Event und Heartbeat
+- [ ] `app/wlk.py`:
+  - ffmpeg-Subprocess (Parts zusammenfügen, normalisieren) → Stream zu WLK
+  - Ergebnisse sammeln, Labels auf `A`, `B` … normalisieren
+  - Segmente speichern, Fortschritt (`progress`, `status_detail`) melden
+- [ ] Job-Kette: `transcribe` → reiht `speakers` ein (Stub bis backend07)
+- [ ] `tests/fake_wlk.py`: minimaler Fake-WLK-Server (WS + Batch) für Tests
+- [ ] Tests: Pipeline gegen Fake-WLK, Worker-Neustart mitten im Job, Retry/Failed
+
+**Akzeptanz:** Hochgeladene `sample_speech.wav` landet als Segmente mit Sprechern in der DB; ein Kill des Prozesses während der Transkription führt nach Neustart zu einem erfolgreichen Abschluss.
+
+**Notizen:** –
+
+---
+
+## backend06 – Live-Vorschau
+
+**Status:** ⬜
+**Ziel:** Während einer Live-Aufnahme Transkript nahezu in Echtzeit an den Client streamen.
+
+- [ ] Live-Bridge: Beim ersten Chunk eines `live`-Parts WLK-WS-Session öffnen, eingehende Chunks weiterreichen, Session bei Part-Ende/`finish` sauber schließen
+- [ ] Ergebnisse als SSE-Event `live` broadcasten, Snapshot gedrosselt (≤ 1×/5 s) in `meeting.live_snapshot` speichern
+- [ ] Ausfall der Live-Session darf den Ingest **nie** stören (Fehler nur loggen, Vorschau-Status `degraded` melden)
+- [ ] Hintergrund-Task: `recording`-Meetings ohne Chunk seit `STALE_RECORDING_HOURS` automatisch `finish`en
+- [ ] Optional hinter `REUSE_LIVE_TRANSCRIPT`: lückenlose Single-Part-Session als finales Transkript übernehmen
+- [ ] Tests mit Fake-WLK: Live-Events kommen an; WLK-Abbruch → Ingest läuft weiter
+
+**Akzeptanz:** Chunks per Skript senden → SSE-Client sieht Live-Text; WLK stoppen → Upload funktioniert weiter.
+
+**Notizen:** –
+
+---
+
+## backend07 – Sprecher-Zuordnung
+
+**Status:** ⬜
+**Ziel:** Sprecher benennen, mit LLM-Vorschlägen.
+
+- [ ] `app/llm.py`:
+  - `complete_json(messages, schema)` über LiteLLM, Settings aus `.env`, `LLM_EXTRA_BODY` durchreichen
+  - `<think>`-Strip, Pydantic-Validierung mit einem Reparatur-Retry
+  - keinerlei anbieterspezifischer Code
+- [ ] `app/speakers.py` + Prompt `prompts/speakers.md`: pro Label Beispielzitate + Namensnennungen → `suggested_name`, `reason`
+- [ ] Job `speakers` (Fehler hier sind **nicht** fatal → weiter mit `summarize`)
+- [ ] `GET /meetings/{id}/speakers` (inkl. Redeanteil und 3 Beispielzitaten), `PUT` (Namen setzen)
+- [ ] Tests mit `litellm`-`mock_response`
+
+**Akzeptanz:** Für `sample_speech.wav` werden „Steve“/„Katie“ vorgeschlagen; Umbenennen per API funktioniert.
+
+**Notizen:** –
+
+---
+
+## backend08 – Zusammenfassung (Map-Reduce mit Belegen)
+
+**Status:** ⬜
+**Ziel:** Faktentreues, strukturiertes Protokoll auch für mehrstündige Meetings.
+
+- [ ] `app/summarize.py` nach architecture.md §6:
+  - Transkript-Formatierung `[S0042 00:12:03 A] …`
+  - Token-Budget per `litellm.token_counter`, Single-Pass oder Map → Reduce (hierarchisch, falls nötig)
+- [ ] Prompts `prompts/summary_single.md`, `summary_map.md`, `summary_reduce.md` (Regeln: nur Fakten, `null` statt raten, Sprecher als `@A`, Sprache `SUMMARY_LANGUAGE`)
+- [ ] Pydantic-Schema `SummaryContent`; Einträge ohne gültige `refs` verwerfen (und zählen/loggen)
+- [ ] Fortschritt „Fasse Abschnitt n/m zusammen“; Titel übernehmen, wenn der User keinen gesetzt hat
+- [ ] Job `summarize` → bei Erfolg `done`, reiht `email` ein (Stub bis backend09)
+- [ ] `GET /meetings/{id}/summary` (neueste Version), `POST …/summary/regenerate` (neue Version)
+- [ ] Tests:
+  - Chunking-Grenzen (Unit)
+  - Ref-Validierung verwirft erfundene Einträge
+  - Map-Reduce-Pfad mit kleinem `LLM_CONTEXT_TOKENS` und `mock_response`
+- [ ] Manueller Qualitätscheck mit echtem LLM und einem ≥ 1 h Transkript, Ergebnis kurz in „Notizen“
+
+**Akzeptanz:** Ein 2-h-Transkript wird ohne Kontextfehler zusammengefasst; jede Aufgabe/jeder Beschluss hat gültige Belege.
+
+**Notizen:** –
+
+---
+
+## backend09 – PDF & Mailversand
+
+**Status:** ⬜
+**Ziel:** Schön strukturiertes PDF und optionaler Versand nach Abschluss.
+
+- [ ] `templates/summary.html` + `summary.css`:
+  - Print-Layout im Murmur-Look (Farben/Fonts wie Frontend)
+  - Kopf, Abschnitte, Aufgaben-Tabelle
+  - `@A` → Namen
+  - Seitenzahlen
+- [ ] `app/pdf.py` (WeasyPrint), Cache unter `pdf/`, Invalidierung bei neuer Summary-Version oder Sprecher-Umbenennung
+- [ ] `GET /meetings/{id}/summary.pdf`
+- [ ] `app/mail.py` (`aiosmtplib`, STARTTLS): HTML-Mail mit Kurzfassung + PDF-Anhang; Template `mail.html`
+- [ ] Job `email`: nur wenn `SMTP_HOST` gesetzt und `user.email_summary`; `POST /meetings/{id}/email` manuell
+- [ ] Dockerfile: WeasyPrint-Systemlibs + Fonts
+- [ ] Tests: PDF wird erzeugt (Bytes beginnen mit `%PDF`), Mail gegen lokalen SMTP-Fake (`aiosmtpd`)
+
+**Akzeptanz:** PDF sieht in einem Viewer sauber aus (Screenshot in „Notizen“ beschreiben); Testmail kommt an.
+
+**Notizen:** –
+
+---
+
+## backend10 – Aufbewahrung, Betrieb, Feinschliff
+
+**Status:** ⬜
+**Ziel:** Produktionsreifes Backend-Image.
+
+- [ ] `app/retention.py`: stündlicher Task nach architecture.md §10 (`AUDIO_RETENTION_DAYS`)
+- [ ] `GET /health?deep=1` prüft DB, WLK und LLM (mit Timeouts)
+- [ ] Fehlertexte für den User verständlich (`meeting.error` auf Deutsch, Details nur im Log)
+- [ ] Request-Größenlimits, Timeouts, sauberes Shutdown-Verhalten (laufende Jobs werden beim nächsten Start fortgesetzt)
+- [ ] OpenAPI vollständig (Response-Modelle, Tags, Beschreibungen, Fehlercodes, `BearerAuth`-Schema), damit das Frontend und externe Clients Typen generieren können
+- [ ] `docs/api.md`: kurze Anleitung für externe Clients (Token anlegen, Upload-Ablauf, Status-Polling/SSE, Fehlercodes) inkl. Beispielskript `scripts/upload.sh`
+- [ ] Backup-Hinweis + Skript `scripts/backup.sh` (sqlite `.backup` + `audio/`)
+- [ ] Dockerfile final (non-root User, Healthcheck), `compose.yaml` mit Caddy (`Caddyfile`), Profil `asr` für WLK aus Submodul
+- [ ] `compose.dev.yaml` (Backend mit Reload + Mount)
+
+**Akzeptanz:** `cp .env.example .env && docker compose up --build` auf frischem Rechner; der komplette API-Flow (Login → Upload → Summary → PDF) per `curl` funktioniert über `https://PUBLIC_HOST`.
+
+**Notizen:** –

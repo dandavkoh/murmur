@@ -1,0 +1,263 @@
+# Murmur
+
+**Meetings aufnehmen. Protokoll bekommen.**
+Murmur ist eine mobile Web-App (PWA). Sie nimmt Termine auf oder nimmt Audiodateien entgegen, transkribiert sie im eigenen Netz, erkennt Sprecher und erstellt daraus ein **faktentreues, strukturiertes Protokoll**, auf Wunsch als PDF per Mail.
+
+> Status: in Entwicklung. Fortschritt siehe [Roadmaps](#roadmap--arbeiten-mit-ki-agenten).
+
+---
+
+## Features
+
+- 🎙️ **Live-Aufnahme am Smartphone**: großer Aufnahme-Button, Pegelanzeige, Timer, Live-Transkript
+- 🛟 **Verlustfrei**: Audio wird lokal gepuffert und in Abschnitten hochgeladen. Netzabbrüche, Reloads und mehrstündige Termine kosten keine Daten.
+- 📁 **Datei-Upload**: vorhandene Aufnahmen (Diktiergerät, Teams-Export …) einreichen, auch große Dateien, wiederaufnehmbar
+- ⏳ **Läuft im Hintergrund weiter**: App schließen, später Status ansehen
+- 🗣️ **Sprechertrennung & Namen**: Sprecher werden erkannt, das LLM schlägt Namen vor, die AD-Suche hilft beim Zuordnen
+- 📋 **Strukturiertes Protokoll**:
+  - Zusammenfassung
+  - Beschlüsse
+  - Aufgaben (wer/was/bis wann)
+  - offene Punkte
+  - nächste Schritte
+- 🔎 **Mit Belegen**: Jeder Eintrag verweist auf die Transkriptstelle (antippen springt hin und spielt das Audio ab). Unbelegtes fliegt raus.
+- 📄 **PDF & Mail**: schön gestaltetes PDF, optional automatisch nach dem Meeting per Mail
+- 🔐 **Windows-Login (AD/LDAP)**: Jeder sieht ausschließlich seine eigenen Meetings.
+- 🏠 **On-Prem**: Transkription (WhisperLiveKit) und LLM laufen im Firmennetz. Externe LLM-APIs (OpenAI, Anthropic, OpenRouter …) sind per Konfiguration möglich.
+- 🔌 **Offene API**: Andere Tools und Geräte nutzen dieselbe REST-API wie die App, per persönlichem API-Token (z. B. Raspberry Pi mit Raummikrofon, Sync-Skripte). Mehr dazu unter [API für andere Tools](#api-für-andere-tools).
+- 🧹 **Aufbewahrung**: Audiodateien werden nach X Tagen automatisch gelöscht, Protokolle bleiben.
+- 🐳 **Einfacher Betrieb**: ein `docker compose up`
+
+Mehr zum Warum: [docs/vision.md](docs/vision.md) · Technik: [docs/architecture.md](docs/architecture.md)
+
+## Wie es funktioniert
+
+```
+PWA ──Chunks (HTTPS)──► Backend (FastAPI) ──► /data (Audio, SQLite)
+ ▲                         │
+ └──── SSE (Status) ───────┤  Job-Pipeline:
+                           ├─► WhisperLiveKit  → Transkript + Sprecher
+                           ├─► LLM (LiteLLM)   → Sprecher-Namen, Protokoll (Map-Reduce mit Belegen)
+                           └─► SMTP            → PDF per Mail
+```
+
+---
+
+## Schnellstart (Docker)
+
+Voraussetzungen: Docker inkl. Compose v2 und Zugriff auf WhisperLiveKit, den LLM-Server und das AD.
+
+```bash
+git clone --recurse-submodules <repo-url> murmur && cd murmur
+cp .env.example .env
+nano .env            # mindestens: PUBLIC_HOST, SESSION_SECRET, LDAP_APP_PASSWORD
+docker compose up --build
+```
+
+Danach `https://<PUBLIC_HOST>` öffnen, mit dem Windows-Konto anmelden und auf dem Handy „Zum Home-Bildschirm hinzufügen“ wählen.
+
+**Warum HTTPS?** Browser geben das Mikrofon nur über HTTPS frei. Der mitgelieferte Caddy-Proxy erzeugt per Default ein Zertifikat mit eigener CA (`CADDY_TLS=internal`). Damit Smartphones dem Zertifikat vertrauen, die Root-CA einmalig installieren:
+
+```bash
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./murmur-root.crt
+```
+
+Die Datei dann auf iOS/Android als vertrauenswürdiges Zertifikat installieren. Alternativ ein Firmenzertifikat nutzen: Dateien nach `./certs/` legen und `CADDY_TLS=/certs/cert.pem /certs/key.pem` setzen.
+
+**WhisperLiveKit selbst mitstarten** (falls kein separater Server, NVIDIA-GPU nötig):
+
+```bash
+docker compose --profile asr up --build
+```
+
+Dann `WLK_BASE_URL=http://whisperlivekit:8000` setzen.
+
+### Konfiguration
+
+Alle Einstellungen stehen kommentiert in [`.env.example`](.env.example). Vollständige Referenz: [architecture.md §12](docs/architecture.md#12-konfiguration-env). Die wichtigsten:
+
+| Bereich | Variablen |
+|---|---|
+| App | `PUBLIC_HOST`, `SESSION_SECRET`, `CADDY_TLS` |
+| Login (AD) | `LDAP_SERVER_HOST`, `LDAP_APP_DN`, `LDAP_APP_PASSWORD`, `LDAP_SEARCH_BASE`, optional `LDAP_REQUIRED_GROUP` |
+| Transkription | `WLK_BASE_URL` |
+| LLM | `LLM_MODEL`, `LLM_API_BASE`, `LLM_API_KEY`, `LLM_CONTEXT_TOKENS` |
+| Mail (optional) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` |
+| Aufbewahrung | `AUDIO_RETENTION_DAYS` |
+
+**LLM wechseln:** Es ist nur `.env` anzupassen, Code bleibt unverändert. Beispiele (LiteLLM-Modellstrings):
+
+```dotenv
+# Eigener OpenAI-kompatibler Server (Default)
+LLM_MODEL=openai/nvidia/Qwen3.8-27B-NVFP4
+LLM_API_BASE=http://mai01.manner.local:8000/v1
+# OpenRouter
+LLM_MODEL=openrouter/<anbieter>/<modell>
+LLM_API_KEY=sk-or-...
+# Anthropic / OpenAI direkt
+LLM_MODEL=anthropic/<modell>        # bzw. openai/<modell>
+LLM_API_KEY=...
+```
+
+### Betrieb
+
+- **Daten** liegen im Volume `murmur-data` (`/data`): `murmur.db` und `audio/`.
+- **Backup**: `scripts/backup.sh` (SQLite-Online-Backup + Audio).
+- **Update**: `git pull --recurse-submodules && docker compose up --build -d`. Datenbank-Migrationen laufen automatisch.
+- **Logs**: `docker compose logs -f app`
+- **Health**: `https://<PUBLIC_HOST>/api/health?deep=1`
+
+### API für andere Tools
+
+Die PWA ist nur ein Client. Jedes Tool kann Audio einreichen und Protokolle abholen:
+
+1. In der App unter **Einstellungen → API-Zugänge** ein Token anlegen (z. B. „Besprechungsraum 2“).
+2. Das Token im Header `Authorization: Bearer mur_…` mitsenden. Das Tool handelt dann als du: Meetings landen in deiner Übersicht, Mails gehen an dich.
+3. Ablauf: `POST /api/meetings` → `PUT …/parts/0/chunks/0` (Datei) → `POST …/finish`. Danach den Status über `GET /api/meetings/{id}` abfragen (oder `…/events` per SSE) und am Ende `GET …/summary` bzw. `…/summary.pdf` abholen.
+
+Interaktive Doku: `https://<PUBLIC_HOST>/docs`. Details und Beispielskript: [docs/architecture.md §8.1](docs/architecture.md#81-externe-clients--api-tokens) bzw. `docs/api.md` (ab backend10).
+
+---
+
+## Entwicklung
+
+### Voraussetzungen
+
+| Tool | Version |
+|---|---|
+| Python | 3.13 (wird von uv verwaltet) |
+| [uv](https://docs.astral.sh/uv/) | aktuell |
+| Node.js | 24 LTS |
+| ffmpeg | im `PATH` |
+| Docker | optional, für Dev-über-Docker |
+| WeasyPrint-Systemlibs | nur für PDF lokal (Windows: GTK-Runtime, siehe WeasyPrint-Doku), alternativ Dev über Docker |
+
+```bash
+git clone --recurse-submodules <repo-url> murmur && cd murmur
+# oder nachträglich:
+git submodule update --init
+cp .env.example .env
+```
+
+Für lokale Entwicklung in `.env`:
+
+```dotenv
+AUTH_MODE=dev
+DEV_USERS=alice:alice,bob:bob
+DATA_DIR=./data
+DATABASE_URL=sqlite:///./data/murmur.db
+```
+
+`AUTH_MODE=dev` umgeht das AD. Für echten Login einfach `ldap` lassen (Firmennetz nötig).
+
+### Lokal (ohne Docker)
+
+Zwei Terminals:
+
+```bash
+cd backend
+uv sync
+uv run fastapi dev app/main.py        # http://localhost:8000  (API-Doku: /docs)
+```
+
+```bash
+cd frontend
+npm install
+npm run dev                           # http://localhost:5173  (proxied /api → :8000)
+```
+
+**Am Handy testen** (Mikrofon braucht HTTPS):
+
+```bash
+cd frontend && VITE_HTTPS=1 npm run dev -- --host
+```
+
+Danach `https://<PC-IP>:5173` am Handy öffnen und die Zertifikatswarnung akzeptieren. Handy und PC müssen im selben Netz sein.
+
+### Dev-Zyklus
+
+1. Phase aus der Roadmap wählen (siehe unten).
+2. Backend ändern → `uv run pytest` / `uv run ruff check --fix && uv run ruff format`
+3. API geändert? → im Frontend `npm run gen:api` (Typen aus OpenAPI neu erzeugen)
+4. Frontend ändern → `npm run lint && npm run typecheck && npm test`
+5. Gesamtflow im Browser prüfen, auf dem Handy mit `VITE_HTTPS=1`.
+
+### VS Code
+
+Die Repo-Konfiguration liegt in `.vscode/`:
+
+- **Empfohlene Extensions** (`extensions.json`): Python, Ruff, Biome, Tailwind CSS IntelliSense, Container Tools. VS Code schlägt sie beim Öffnen vor.
+- **Debugging** (`launch.json`):
+  - *Backend: FastAPI*: Uvicorn mit debugpy, Breakpoints im Backend
+  - *Frontend: Chrome*: öffnet `localhost:5173` mit Debugger
+  - *Full Stack*: beides zusammen
+- **Tasks** (`tasks.json`): Backend-Tests, Frontend-Tests, Lint, `gen:api`
+- **Interpreter**: `backend/.venv` (wird durch `uv sync` angelegt), in `settings.json` vorkonfiguriert.
+
+Workspace öffnen: `code .` im Repo-Root.
+
+### Dev über Docker
+
+Wer lokal kein Python/Node/ffmpeg/WeasyPrint installieren will:
+
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml up --build
+```
+
+- Backend mit Auto-Reload (Quellcode gemountet): `http://localhost:8000`
+- Frontend-Vite mit HMR: `http://localhost:5173`
+- Daten in `./data`
+
+Tests im Container:
+
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml exec app uv run pytest
+```
+
+### Tests
+
+| Was | Befehl |
+|---|---|
+| Backend | `cd backend && uv run pytest` |
+| Frontend | `cd frontend && npm test` |
+| End-to-End (ab integration02) | `npm run e2e` (siehe `e2e/`) |
+
+In den Tests werden externe Dienste gefakt (LDAP-Mock, Fake-WhisperLiveKit, LLM-Mock, SMTP-Fake). Für Unit- und Integrationstests ist also kein Firmennetz nötig.
+
+### Projektstruktur
+
+```
+├─ backend/              FastAPI-App (siehe backend/AGENTS.md)
+├─ frontend/             React-PWA (siehe frontend/AGENTS.md)
+├─ docs/                 Vision, Architektur, Roadmaps
+├─ external/WhisperLiveKit   Git-Submodul (Referenz / optionales Self-Hosting)
+├─ Dockerfile            ein Image: Frontend-Build + Backend
+├─ compose.yaml          app + caddy (+ Profil asr)
+├─ compose.dev.yaml      Dev-Overrides (Reload/HMR)
+└─ .env.example          Konfigurationsvorlage
+```
+
+---
+
+## Roadmap & Arbeiten mit KI-Agenten
+
+Die Umsetzung erfolgt in kleinen, abgeschlossenen Phasen, jeweils eine pro Agent-Session:
+
+| Bereich | Phasen | Dokument |
+|---|---|---|
+| Backend | `backend01` … `backend10` | [docs/roadmap-backend.md](docs/roadmap-backend.md) |
+| Frontend | `frontend01` … `frontend09` | [docs/roadmap-frontend.md](docs/roadmap-frontend.md) |
+| Integration | `integration01` … `integration04` | [docs/roadmap-integration.md](docs/roadmap-integration.md) |
+
+Neue Session starten und z. B. sagen: **„starte phase backend01“**. Der Agent liest [AGENTS.md](AGENTS.md), setzt genau diese Phase um, prüft die Akzeptanzkriterien und hakt sie in der Roadmap ab.
+
+## Troubleshooting
+
+| Problem | Ursache / Lösung |
+|---|---|
+| Mikrofon-Button tut nichts | Seite nicht über HTTPS (oder `localhost`) geöffnet |
+| iPhone stoppt Aufnahme | iOS pausiert PWAs im Hintergrund oder bei Sperre. Display anlassen und nach Rückkehr „Fortsetzen“ wählen, es geht nichts verloren. |
+| Zertifikatswarnung am Handy | Caddy-Root-CA installieren (siehe Schnellstart) |
+| Login schlägt fehl | `LDAP_*` prüfen; Logs `docker compose logs app`; Testweise `AUTH_MODE=dev` |
+| Meeting hängt in „Transkription“ | `/api/health?deep=1` → WhisperLiveKit erreichbar? Jobs werden automatisch wiederholt, sonst „Erneut versuchen“ |
+| Zusammenfassung bricht ab | `LLM_CONTEXT_TOKENS` passend zum Modell/Server setzen |

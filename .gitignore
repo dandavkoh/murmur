@@ -1,0 +1,31 @@
+# Secrets & local data
+.env
+data/
+certs/
+*.crt
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/dev-dist/
+*.tsbuildinfo
+
+# Backend static (built frontend copied in)
+backend/app/static/
+
+# E2E
+e2e/test-results/
+e2e/playwright-report/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/

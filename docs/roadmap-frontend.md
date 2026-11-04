@@ -1,0 +1,189 @@
+# Roadmap Frontend
+
+Start erst, wenn **backend10** ✅ ist. Das Frontend arbeitet in der Entwicklung gegen das echte Backend (`AUTH_MODE=dev`), es gibt also keine Mocks.
+Pro Session **genau eine Phase**. Nach Abschluss die Checkboxen abhaken, `Status` auf ✅ setzen und Abweichungen unter „Notizen“ festhalten.
+
+Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
+
+---
+
+## frontend01 – Projekt-Skeleton & PWA-Basis
+
+**Status:** ⬜
+**Ziel:** Lauffähige, installierbare PWA-Hülle mit API-Anbindung.
+
+- [ ] Vite + React 19 + TypeScript (strict) in `frontend/`. Tailwind CSS v4 (`@tailwindcss/vite`), Biome (lint+format), Vitest + Testing Library.
+- [ ] `vite-plugin-pwa`:
+  - Manifest (Name „Murmur“, `display: standalone`, Theme-Farbe)
+  - Icons (maskable), App-Shell-Precaching
+  - `/api` ist **nie** gecacht
+- [ ] Vite-Proxy `/api` → `http://localhost:8000` (SSE-tauglich), optional HTTPS per `@vitejs/plugin-basic-ssl` bei `VITE_HTTPS=1` (für Tests am Handy)
+- [ ] `npm run gen:api`: `openapi-typescript` → `src/lib/api-types.ts`; dünner `fetch`-Wrapper `src/lib/api.ts` (Cookies, Fehler → typisierte Exceptions, 401 → Login)
+- [ ] TanStack Query Provider, React Router (Routen: `/login`, `/`, `/record`, `/upload`, `/m/:id`, `/settings`)
+- [ ] Fonts lokal via `@fontsource` (offline-fähig)
+- [ ] `.vscode` ergänzen: Biome, Tailwind IntelliSense, Launch „Frontend: Chrome“, Compound „Full Stack“
+- [ ] `compose.dev.yaml` um Service `frontend` (Vite mit HMR) erweitern
+
+**Akzeptanz:** `npm run dev` zeigt die App-Hülle; `npm run build` erzeugt eine PWA (Lighthouse „installable“); `npm run lint` und `npm test` sind grün.
+
+**Notizen:** –
+
+---
+
+## frontend02 – Design-System & Motion
+
+**Status:** ⬜
+**Ziel:** Ein eigenständiger, hochwertiger Look als Basis aller Screens.
+
+- [ ] Design-Tokens in `src/styles/index.css` (`@theme`) gemäß [frontend/AGENTS.md](../frontend/AGENTS.md#design): Farben (Aurora-Verlauf), Radien, Schatten, Typo-Skala. Dark (Default) + Light über `prefers-color-scheme`.
+- [ ] UI-Komponenten in `src/components/ui/`: `Button` (primary/ghost/danger, Loading), `Card`, `Badge`/`StatusChip`, `Input`, `Sheet` (Bottom-Sheet), `Dialog`, `Toast`, `Skeleton`, `EmptyState`, `ProgressRing`, `AppBar`, `BottomNav`
+- [ ] Motion-Grundlagen: Seitenübergänge, gestaffelte Listen, Press-Feedback (scale 0.97), `prefers-reduced-motion` respektiert
+- [ ] Hintergrund: dezente animierte Aurora-Gradient-Fläche (CSS, GPU-freundlich)
+- [ ] Safe-Area-Insets (iPhone Notch/Home-Indicator), Touch-Ziele ≥ 44 px
+- [ ] Interne Demo-Route `/_ui` (nur in Dev) mit allen Komponenten
+
+**Akzeptanz:** `/_ui` sieht auf 375 px und Desktop stimmig aus, in Dark und Light; keine Layout-Sprünge; a11y-Basics (Fokus-Ringe, Labels, Kontrast AA).
+
+**Notizen:** –
+
+---
+
+## frontend03 – Login & Session
+
+**Status:** ⬜
+**Ziel:** Anmeldung mit dem Windows-Konto.
+
+- [ ] Login-Screen: Logo/Wortmarke animiert, Felder „Benutzername“ (ohne Domäne, `MANNER\` wird toleriert und abgeschnitten) + „Passwort“, Fehlerzustände (falsch, gesperrt, Server nicht erreichbar)
+- [ ] `useMe()`-Query, Route-Guard, Logout im Settings-Screen
+- [ ] Autofill-freundlich (`autocomplete="username"`/`"current-password"`)
+
+**Akzeptanz:** Login/Logout per Dev-User; Reload bleibt eingeloggt; abgelaufene Session führt sauber zum Login.
+
+**Notizen:** –
+
+---
+
+## frontend04 – Meeting-Übersicht
+
+**Status:** ⬜
+**Ziel:** Startseite mit allen eigenen Meetings, laufenden und vergangenen.
+
+- [ ] Liste gruppiert („Heute“, „Diese Woche“, „Älter“), Karte mit Titel, Datum, Dauer, `StatusChip` (mit Shimmer bei laufenden Jobs), Fortschritt
+- [ ] Suche (Titel), Infinite Scroll (Cursor)
+- [ ] Polling nur solange etwas läuft (`refetchInterval` bedingt)
+- [ ] Großer, animierter Aufnahme-FAB + sekundäre Aktion „Datei hochladen“
+- [ ] Empty State mit Illustration/Animation, Skeletons beim Laden
+- [ ] Swipe/Long-Press-Menü: Umbenennen, Löschen (mit Bestätigung)
+
+**Akzeptanz:** Liste aktualisiert sich selbst, wenn ein Meeting im Hintergrund fertig wird; flüssig bei 200+ Meetings.
+
+**Notizen:** –
+
+---
+
+## frontend05 – Aufnahme (Recorder)
+
+**Status:** ⬜
+**Ziel:** Verlustfreie Aufnahme über Stunden, das Herzstück der App.
+
+- [ ] `features/recorder/`:
+  - `MediaRecorder` mit MIME-Auswahl (`audio/webm;codecs=opus` → `audio/mp4` Fallback), `timeslice` 3 s, `echoCancellation`/`noiseSuppression` aus (bessere Diarisierung) – im Spike prüfen
+- [ ] **Chunk-Queue in IndexedDB** (`idb-keyval`): `(meetingId, part, seq) → Blob`.
+  - Uploader mit Retry/Backoff, Online/Offline-Erkennung, 409-Handling (`next_seq`).
+  - Löschen erst nach Server-Bestätigung.
+- [ ] Wake Lock (bei `visibilitychange` neu anfordern), `beforeunload`-Warnung, `navigator.storage.persist()`
+- [ ] **Wiederaufnahme:** Beim App-Start offene Aufnahmen in IndexedDB finden → Rest hochladen → Dialog „Aufnahme fortsetzen (neuer Abschnitt)“ oder „Beenden & verarbeiten“
+- [ ] UI:
+  - riesiger Record-Button mit pulsierender Aura
+  - audio-reaktive Wellenform/Blob (Web Audio `AnalyserNode` + Canvas)
+  - Timer, Pause/Fortsetzen
+  - Upload-Status („alles gesichert“ / „3 Abschnitte ausstehend“)
+  - Titel optional während der Aufnahme
+- [ ] Live-Transkript-Ticker per SSE (ein-/ausklappbar), Hinweis bei `degraded`
+- [ ] iOS-Hinweis: „Display anlassen – iOS pausiert Aufnahmen im Hintergrund“
+- [ ] Stopp → `finish` → Navigation zum Meeting-Detail
+- [ ] Vitest: Uploader-Logik (Reihenfolge, Retry, 409, Offline) mit Fake-`fetch`
+
+**Akzeptanz:**
+- 10-Minuten-Aufnahme mit zwischenzeitlich deaktiviertem WLAN kommt vollständig an (serverseitige Dauer ≈ Aufnahmedauer).
+- Ein Reload mitten in der Aufnahme verliert maximal den laufenden 3-s-Chunk.
+
+**Notizen:** –
+
+---
+
+## frontend06 – Datei-Upload
+
+**Status:** ⬜
+**Ziel:** Vorhandene Audiodateien einreichen.
+
+- [ ] Dateiauswahl + Drag & Drop (Desktop), Prüfung von Typ/Größe (`/config.max_upload_mb`)
+- [ ] Upload in 5-MB-Slices über dasselbe Chunk-Protokoll und dieselbe Uploader-Logik (Wiederverwendung aus frontend05!), Fortschritt, Pause, Wiederaufnahme nach Reload
+- [ ] Titel aus Dateiname vorbelegen
+
+**Akzeptanz:** 500-MB-Datei; ein Abbruch per Reload setzt beim nächsten Öffnen an der richtigen Stelle fort.
+
+**Notizen:** –
+
+---
+
+## frontend07 – Meeting-Detail, Transkript & Sprecher
+
+**Status:** ⬜
+**Ziel:** Status verfolgen, Transkript lesen, Sprecher benennen.
+
+- [ ] Detail-Screen mit Tabs „Protokoll“ · „Transkript“ · „Sprecher“; Kopf mit Titel (inline editierbar), Datum, Dauer
+- [ ] Status-Timeline (Hochgeladen → Transkription → Sprecher → Zusammenfassung → Fertig) mit Live-Updates per SSE, Fehlerzustand + „Erneut versuchen“
+- [ ] Transkript: virtualisierte Liste, farbige Sprecher-Avatare, Zeitstempel, Suche im Text; Audio-Player (sticky) mit Sync (Klick auf Segment → springen, aktuelles Segment hervorgehoben); Hinweis, wenn Audio bereits gelöscht
+- [ ] Sprecher: Karte je Sprecher mit Redeanteil, Beispielzitaten, Hörprobe, LLM-Vorschlag (übernehmen mit einem Tap), Namensfeld mit AD-Autocomplete (`/directory/search`)
+
+**Akzeptanz:** Nutzer kann App während der Verarbeitung schließen, wieder öffnen und sieht den korrekten Status; Umbenennen wirkt sofort in Transkript und Protokoll.
+
+**Notizen:** –
+
+---
+
+## frontend08 – Protokoll-Ansicht
+
+**Status:** ⬜
+**Ziel:** Das Ergebnis schön und nachvollziehbar darstellen.
+
+- [ ] Abschnitte:
+  - Zusammenfassung (Markdown)
+  - Themen
+  - Beschlüsse
+  - Aufgaben (Wer/Was/Bis als Karten)
+  - Offene Punkte
+  - Nächste Schritte
+  - Leere Abschnitte werden ehrlich als „Keine … erkannt“ angezeigt
+- [ ] `@A` → Sprechername (Helper, auch für Transkript genutzt)
+- [ ] Beleg-Chips an jedem Eintrag → springt ins Transkript zur Stelle (und spielt Audio ab)
+- [ ] Aktionen: PDF öffnen/teilen (Web Share API, wo verfügbar), „Per Mail senden“ (nur wenn `mail_enabled`), „Neu generieren“ (mit Bestätigung), Kopieren als Text
+- [ ] Sanfte Einblend-Animationen beim ersten Anzeigen des fertigen Protokolls
+
+**Akzeptanz:** Alle Belege führen zur richtigen Transkriptstelle; PDF lässt sich auf iOS/Android öffnen bzw. teilen.
+
+**Notizen:** –
+
+---
+
+## frontend09 – Einstellungen, PWA-Feinschliff, Qualität
+
+**Status:** ⬜
+**Ziel:** Release-reifes Frontend.
+
+- [ ] Settings: „Protokoll nach dem Meeting per Mail“ (Toggle, nur sichtbar wenn `mail_enabled`), Anzeige Mailadresse, Info zur Audio-Aufbewahrung, Logout, App-Version
+- [ ] Settings → „API-Zugänge“:
+  - Tokens auflisten (Name, Präfix, erstellt, zuletzt genutzt, läuft ab)
+  - Token anlegen (Klartext einmalig mit Kopier-Button und Warnhinweis)
+  - Token widerrufen
+  - Link auf `docs/api.md` bzw. `/docs`
+- [ ] Install-Hinweis (Android `beforeinstallprompt`, iOS Anleitung „Zum Home-Bildschirm“), Update-Hinweis bei neuer Version (`registerType: 'prompt'`)
+- [ ] Offline-Zustand: App-Shell lädt, Aufnahme funktioniert offline (Chunks werden gepuffert), klarer Offline-Banner
+- [ ] Barrierefreiheit (Screenreader-Labels, Fokus-Management in Dialogen), Lighthouse ≥ 90 in allen Kategorien
+- [ ] Bundle-Check (keine unnötigen Deps, Code-Splitting pro Route)
+- [ ] Dockerfile-Frontend-Stage final, Build landet in `app/static`
+
+**Akzeptanz:** Lighthouse-Werte erreicht; PWA auf Android und iOS installiert und nutzbar.
+
+**Notizen:** –

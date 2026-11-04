@@ -1,0 +1,406 @@
+# Zielarchitektur – Murmur
+
+Dieses Dokument beschreibt den **Zielzustand**. Abweichungen, die sich bei der Umsetzung ergeben, werden hier nachgetragen (Abschnitt „Entscheidungen“).
+
+## 1. Überblick
+
+```
+ ┌──────────────── Smartphone / Browser ────────────────┐
+ │  PWA (React, Vite, Tailwind)                          │
+ │  MediaRecorder → IndexedDB-Puffer → Chunk-Uploader    │
+ │  SSE-Client für Status & Live-Transkript              │
+ └───────────────▲──────────────────────┬────────────────┘
+                 │ HTTPS (SSE)          │ HTTPS (REST, Chunks)
+        ┌────────┴──────────────────────▼────────┐
+        │  Caddy (TLS-Terminierung)              │
+        └────────────────────┬───────────────────┘
+                             │ HTTP
+ ┌───────────────────────────▼──────────────────────────────────┐
+ │  app  (ein Container, ein Prozess)                            │
+ │  FastAPI ── REST-API, SSE, statisches Frontend (dist/)        │
+ │     ├── Auth (LDAP/AD → Session-Cookie)                       │
+ │     ├── Ingest (Chunks → /data/audio)                         │
+ │     ├── Live-Bridge (Chunks → WLK-WebSocket → SSE)            │
+ │     └── Worker (asyncio, DB-basierte Job-Queue)               │
+ │          transcribe → speakers → summarize → email            │
+ │  SQLite (/data/murmur.db)   Dateien (/data/audio/…)           │
+ └───────┬──────────────────┬──────────────────┬────────────────┘
+         │ WS / HTTP        │ HTTP (LiteLLM)   │ LDAP / SMTP
+ ┌───────▼───────┐  ┌───────▼────────┐  ┌──────▼──────────────┐
+ │ WhisperLiveKit│  │ LLM (OpenAI-   │  │ Active Directory,   │
+ │ (separat, GPU)│  │ kompatibel,    │  │ Mailserver          │
+ │ mai:9020      │  │ mai01:8000/v1) │  │                     │
+ └───────────────┘  └────────────────┘  └─────────────────────┘
+```
+
+**Grundsatz:** ein Anwendungscontainer, eine Datenbankdatei und ein Datenverzeichnis. Externe Dienste (WLK, LLM, AD, SMTP) werden nur über URLs angebunden.
+
+## 2. Komponenten
+
+### 2.1 Frontend (PWA)
+
+- **Stack:** React 19, TypeScript, Vite, Tailwind CSS v4, `vite-plugin-pwa`, TanStack Query, React Router, Motion (`motion/react`), Lucide-Icons, Biome als Linter/Formatter.
+- **API-Typen** werden aus der OpenAPI-Spezifikation des Backends generiert (`openapi-typescript`). Es gibt keine handgeschriebenen DTOs.
+- **Aufnahme:** `MediaRecorder` (Opus in WebM; Safari: MP4/AAC, Fallback über `isTypeSupported`) mit `timeslice` = 3 s. Jeder Chunk landet **zuerst in IndexedDB** und wird danach hochgeladen. Erst nach Bestätigung durch den Server wird er aus IndexedDB gelöscht.
+- **Schutz vor Abbruch:**
+  - Screen Wake Lock API, damit das Display an bleibt
+  - `beforeunload`-Warnung während der Aufnahme
+  - `navigator.storage.persist()`
+  - Wiederaufnahme nach Reload: Nicht hochgeladene Chunks werden nachgesendet, und die Aufnahme kann als neuer **Part** desselben Meetings fortgesetzt werden.
+- **Bekannte Plattformgrenze:** Auf iOS stoppt die Aufnahme, wenn die PWA in den Hintergrund geht oder das Gerät gesperrt wird. Die App zeigt deshalb einen Hinweis („Display anlassen“) und kann sauber fortsetzen. Unter Android/Chrome läuft die Aufnahme im Vordergrund-Tab auch bei ausgeschaltetem Display weiter.
+- **Status-Updates:** Server-Sent Events (`EventSource`) pro Meeting. In Listen genügt Polling über TanStack Query (`refetchInterval`, solange Jobs laufen).
+
+### 2.2 Backend
+
+- **Stack:** Python 3.13, uv, FastAPI, Pydantic v2 / pydantic-settings, SQLModel (SQLAlchemy 2) + Alembic, `ldap3`, `httpx`, `websockets`, `litellm`, Jinja2 + WeasyPrint (PDF), `aiosmtplib`, ffmpeg (Systempaket).
+- **Ein Prozess:** Uvicorn mit genau **einem Worker**. Darin laufen die API, die Live-Bridge und der Job-Worker als asyncio-Tasks.
+  - Aufwand: minimal, keine Redis/Celery-Infrastruktur.
+  - Grenze: kein horizontales Skalieren. Upgrade-Pfad: Worker als eigenen Container mit demselben Image starten (`python -m app.worker`), die Job-Tabelle bleibt gleich.
+- **Statisches Frontend:** FastAPI liefert `frontend/dist` unter `/` aus (SPA-Fallback auf `index.html`). Die API liegt unter `/api`.
+
+### 2.3 Datenhaltung: SQLite statt PocketBase
+
+**Entscheidung:** SQLite-Datei im Backend (WAL-Modus), Zugriff über SQLModel, Migrationen mit Alembic.
+
+Begründung: Die Authentifizierung läuft ohnehin über LDAP im Backend, und die Autorisierung (nur eigene Meetings) muss das Backend selbst erzwingen. PocketBase wäre damit nur ein entfernter Datenspeicher hinter einem Admin-Token. Das bedeutet ein zusätzlicher Container, eine zweite Rechte- und Migrationswelt und ein HTTP-Hop pro Query, ohne Mehrwert. SQLite ist einfacher, transaktional, sichert sich per Dateikopie und reicht für eine einstellige Zahl gleichzeitiger Nutzer bis weit in die Hunderte.
+
+Grenze: ein Schreiber zur Zeit. Upgrade-Pfad: Postgres über die SQLAlchemy-URL (`DATABASE_URL`). Das Modell bleibt dasselbe.
+
+### 2.4 Dateiablage
+
+```
+/data/
+  murmur.db
+  audio/<meeting_id>/
+    part-000.webm        # Rohdaten, Chunks in Reihenfolge angehängt
+    part-001.webm        # weiterer Part nach Unterbrechung
+    upload.<ext>         # bei Datei-Upload (= Part 0)
+  pdf/<meeting_id>-v<summary_version>.pdf   # Cache, jederzeit neu erzeugbar
+```
+
+## 3. Datenmodell
+
+| Tabelle | Wichtige Felder | Bemerkung |
+|---|---|---|
+| `user` | `id`, `username` (sAMAccountName, unique, lowercase), `display_name`, `email`, `email_summary` (bool), `created_at`, `last_login_at`, `ad_checked_at` | Wird beim ersten Login angelegt bzw. aktualisiert |
+| `meeting` | `id` (UUID), `owner_id`, `title`, `source` (`live`\|`upload`), `status`, `status_detail`, `progress` (0–1), `error`, `duration_s`, `language`, `created_at`, `finished_at`, `audio_deleted_at`, `live_snapshot` (JSON) | **Jede** Abfrage filtert nach `owner_id` |
+| `audio_part` | `meeting_id`, `idx`, `mime`, `next_seq`, `bytes`, `closed` | Ein Part = eine ununterbrochene MediaRecorder-Session oder ein Upload |
+| `segment` | `meeting_id`, `idx`, `start_s`, `end_s`, `speaker` (Label `A`, `B` …), `text` | Finales Transkript |
+| `speaker` | `meeting_id`, `label`, `name`, `suggested_name`, `suggestion_reason` | Mapping Label → Name |
+| `summary` | `meeting_id`, `version`, `model`, `content` (JSON, s. §6), `created_at` | Neu-Generierung erzeugt eine neue Version |
+| `job` | `id`, `meeting_id`, `kind` (`transcribe`\|`speakers`\|`summarize`\|`email`), `status` (`queued`\|`running`\|`done`\|`failed`), `attempts`, `error`, `run_after`, Zeitstempel | DB-basierte Queue |
+| `api_token` | `id`, `user_id`, `name`, `token_hash` (SHA-256), `prefix` (erste 8 Zeichen zur Anzeige), `created_at`, `expires_at`, `last_used_at` | Persönliche API-Tokens für externe Clients (§8.1) |
+
+### Meeting-Status
+
+```
+recording ──finish──► queued ──► transcribing ──► summarizing ──► done
+    │                                │                 │
+    └─ (Upload) uploading ─finish──► ┘                 └──► failed (mit error, „Erneut versuchen“)
+```
+
+`status_detail` ist ein menschenlesbarer Zusatz, z. B. „Transkribiere 01:12:30 / 02:40:00“ oder „Fasse Abschnitt 3/7 zusammen“.
+
+## 4. API (Überblick)
+
+Alle Routen liegen unter `/api`. Die API ist ein **öffentlicher Vertrag**: Das eigene Frontend ist nur ein Client unter mehreren (siehe §8.1). Es gibt daher keine Frontend-Sonderrouten, alles ist in OpenAPI (`/openapi.json`, `/docs`) dokumentiert.
+
+Authentifiziert wird auf zwei Wegen, die gleichwertig sind:
+- per HttpOnly-Session-Cookie (Browser/PWA)
+- per `Authorization: Bearer <token>` (externe Clients)
+
+Fremde oder unbekannte Meeting-IDs ergeben **immer 404**, nie 403, damit sich keine Existenz ableiten lässt.
+
+| Methode & Pfad | Zweck |
+|---|---|
+| `GET /health` | Liveness inkl. Erreichbarkeit WLK/LLM (`?deep=1`) |
+| `GET /config` | Öffentliche Feature-Flags (z. B. `mail_enabled`, `max_upload_mb`) |
+| `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | Session |
+| `GET /me/settings` · `PATCH /me/settings` | z. B. `email_summary` |
+| `GET /me/tokens` · `POST /me/tokens` · `DELETE /me/tokens/{id}` | API-Tokens verwalten (Klartext nur einmal in der `POST`-Antwort) |
+| `GET /meetings?q=&cursor=` | Eigene Meetings, neueste zuerst |
+| `POST /meetings` | Anlegen (`source`, `title?`, `mime`) |
+| `GET/PATCH/DELETE /meetings/{id}` | Detail, Titel ändern, löschen (inkl. Audio) |
+| `GET /meetings/{id}/parts/{part}` | Upload-Stand (`next_seq`), für Wiederaufnahme |
+| `PUT /meetings/{id}/parts/{part}/chunks/{seq}` | Chunk anhängen (Body = Bytes), idempotent |
+| `POST /meetings/{id}/finish` | Aufnahme/Upload abgeschlossen → Pipeline starten |
+| `POST /meetings/{id}/retry` | Fehlgeschlagenen Job erneut einreihen |
+| `GET /meetings/{id}/events` | SSE: `status`, `progress`, `live` (Live-Transkript) |
+| `GET /meetings/{id}/transcript` | Segmente |
+| `GET /meetings/{id}/audio` | Audio-Stream (HTTP-Range) |
+| `GET/PUT /meetings/{id}/speakers` | Sprecher-Mapping lesen/setzen |
+| `GET /meetings/{id}/summary` · `POST …/summary/regenerate` | Protokoll |
+| `GET /meetings/{id}/summary.pdf` · `POST …/email` | PDF / Mail (erneut) senden |
+| `GET /directory/search?q=` | AD-Namenssuche für die Sprecherzuordnung |
+
+**Chunk-Protokoll:**
+- `seq == next_seq`: Der Server hängt den Chunk an und antwortet `200 {next_seq}`.
+- `seq < next_seq`: bereits vorhanden, `200` ohne Änderung (idempotent).
+- `seq > next_seq`: `409 {next_seq}`. Der Client sendet ab `next_seq` neu.
+
+Datei-Uploads nutzen dasselbe Protokoll mit 5-MB-Slices. Dadurch sind große Uploads automatisch wiederaufnehmbar. Ein einfacher Client darf eine Datei bis `MAX_UPLOAD_MB` auch als einzigen Chunk (`seq=0`) senden.
+
+**Fehlerformat** für alle Routen: `{"detail": {"code": "meeting_not_found", "message": "…"}}`. `code` ist ein stabiler englischer Bezeichner für Maschinen, `message` ein deutscher Text für Menschen.
+
+## 5. Transkription (WhisperLiveKit)
+
+WhisperLiveKit (WLK) läuft separat auf einem GPU-Host. Der Quellcode liegt als Git-Submodul unter `external/WhisperLiveKit` und dient **nur als Referenz** (API nachlesen) sowie optional dem Selbst-Hosting per Compose-Profil `asr`. Wir ändern dort nichts.
+
+WLK bietet zwei Schnittstellen:
+- **WebSocket `/asr`:** Streaming, kontinuierliche Diarisierung, Ergebnisse als JSON-`lines` mit Sprecher und Zeit
+- **HTTP `POST /v1/audio/transcriptions`:** OpenAI-kompatibel, `response_format=diarized_json`, liefert `segments[]` mit `speaker`, `start`, `end`, `text`
+
+### Strategie
+
+1. **Finale Transkription immer aus der gespeicherten Datei.** Die Datei auf `/data` ist die Quelle der Wahrheit. So bleiben Netzabbrüche, mehrere Parts und Uploads auf einem einzigen Pfad.
+   - ffmpeg fügt alle Parts zusammen und normalisiert sie (16 kHz, mono).
+   - Das Ergebnis wird als Stream **über den WLK-WebSocket** eingespeist, mit Backpressure und so schnell, wie WLK verarbeitet.
+   - Vorteile: konstanter Speicherbedarf, Fortschrittsanzeige, **durchgängige Sprecher-Labels über Stunden** (beim Zerstückeln in Batch-Requests würde „A“ in jedem Stück jemand anderes sein).
+2. **Live-Vorschau** (nur `source=live`): Eingehende Chunks werden parallel an eine WLK-WebSocket-Session weitergereicht. Die Ergebnisse gehen per SSE an den Client, und ein Snapshot wird in `meeting.live_snapshot` gespeichert. Die Vorschau ist „nice to have“: Fällt sie aus, ändert das nichts am Endergebnis.
+3. **Optimierung (später, `REUSE_LIVE_TRANSCRIPT=true`):** Lief die Aufnahme lückenlos in **einem** Part und brach die WLK-Session nie ab, wird das Live-Ergebnis direkt final übernommen. Das spart die zweite GPU-Runde.
+4. **Spike zu Beginn von `backend05`:** Das exakte WS-Protokoll (Eingabeformat webm vs. PCM, Endesignal, Form der `lines`, Sprecher-IDs) sowie das Verhalten bei 2–4 h Audio und bei schneller als Echtzeit eingespeistem Audio werden am echten Server verifiziert. Ist der WS-Weg ungeeignet, wird auf den HTTP-Batch-Endpunkt ausgewichen. Das Ergebnis steht dann hier unter „Entscheidungen“.
+
+Sprecher-Labels werden auf `A`, `B`, `C` … normalisiert, unabhängig davon, was WLK liefert.
+
+## 6. Zusammenfassung (LLM)
+
+### Anbindung
+
+- **Ausschließlich über LiteLLM** (Python-SDK, kein Proxy), gekapselt in **einer** Funktion `llm.complete_json(messages, schema)`.
+  - Der Anbieter wird nur über `.env` gewählt: `LLM_MODEL`, `LLM_API_BASE`, `LLM_API_KEY`, optional `LLM_EXTRA_BODY` (JSON, wird unverändert durchgereicht, z. B. um den Thinking-Modus eines Modells abzuschalten).
+  - Kein anbieterspezifischer Code.
+- **Default:** `LLM_MODEL=openai/nvidia/Qwen3.8-27B-NVFP4`, `LLM_API_BASE=http://mai01.manner.local:8000/v1`.
+- Weitere Beispiele: `openrouter/anthropic/claude-sonnet-…`, `anthropic/claude-…`, `gpt-…`.
+
+### Strategie für lange Meetings: Map-Reduce mit Belegen
+
+Das Transkript wird kompakt formatiert, eine Zeile pro Segment:
+
+```
+[S0042 00:12:03 A] Dann machen wir das so, Katie übernimmt das Angebot bis Freitag.
+```
+
+1. **Budget:** `budget = LLM_CONTEXT_TOKENS − LLM_MAX_OUTPUT_TOKENS − Prompt-Overhead`. Gezählt wird mit `litellm.token_counter`.
+2. **Passt alles in ein Budget:** ein einziger Aufruf liefert direkt das finale JSON.
+3. **Sonst Map:** An Segmentgrenzen in Chunks von ca. 60 % des Budgets schneiden, mit 2 Minuten Überlappung. Pro Chunk wird strukturiert extrahiert (`topics`, `decisions`, `tasks`, `open_points`, `next_steps`, jeweils mit `refs` = Segment-IDs).
+4. **Reduce:** Alle Teilergebnisse gehen zusammen in einen Aufruf. Dort werden Einträge dedupliziert, Widersprüche aufgelöst (spätere Aussage gewinnt, z. B. ein revidierter Beschluss) und die Gesamt-Zusammenfassung geschrieben. Überschreiten die Teilergebnisse selbst das Budget, wird hierarchisch reduziert.
+5. **Validierung (Code, nicht Prompt):**
+   - Pydantic-Schema prüfen, bei Fehlern einmal mit Fehlermeldung erneut anfragen.
+   - Einträge ohne gültige `refs` (Segment-ID existiert nicht) werden **verworfen**. Das ist die technische Absicherung von „nichts erfinden“.
+   - `<think>…</think>`-Blöcke werden entfernt.
+6. **Prompt-Regeln (Auszug):**
+   - Nur Aussagen aus dem Transkript verwenden.
+   - Keine Annahmen über Fristen oder Verantwortliche: Was nicht genannt wurde, ist `null`.
+   - Unklares wird als offener Punkt geführt, nicht als Beschluss.
+   - Sprache: `SUMMARY_LANGUAGE` (Default `de`).
+   - Sprecher **nur** als `@A`, `@B` referenzieren.
+7. **Sprechernamen:** Das LLM verwendet nur Platzhalter (`@A`). Frontend und PDF ersetzen sie beim Anzeigen durch die zugeordneten Namen. **Umbenennen erfordert daher keinen neuen LLM-Lauf.**
+8. Prompts liegen als Dateien unter `backend/app/prompts/` und werden versioniert.
+9. `temperature` niedrig (Default `0.1`).
+
+### Schema `summary.content`
+
+```json
+{
+  "title": "Kurzer Titelvorschlag",
+  "summary": "Markdown, 1–4 Absätze",
+  "topics":      [{ "title": "…", "summary": "…", "refs": ["S0012", "S0040"] }],
+  "decisions":   [{ "text": "…", "refs": ["S0042"] }],
+  "tasks":       [{ "text": "…", "owner": "@B", "due": "Freitag", "refs": ["S0042"] }],
+  "open_points": [{ "text": "…", "refs": ["S0101"] }],
+  "next_steps":  [{ "text": "…", "refs": ["S0150"] }]
+}
+```
+
+### Sprecher-Namensvorschläge
+
+Ein eigener, kleiner LLM-Schritt (`speakers`-Job). Er bekommt pro Sprecher Beispielzitate plus Stellen, an denen Namen fallen („Danke, Steve“), und liefert `{label, suggested_name|null, reason}`. Vorschläge sind nur Vorschläge, der Nutzer bestätigt oder überschreibt sie. Die AD-Namenssuche (`/directory/search`) hilft bei der Eingabe.
+
+## 7. Job-Pipeline
+
+```
+finish ─► transcribe ─► speakers ─► summarize ─► email (falls aktiviert & SMTP konfiguriert)
+```
+
+- Jobs liegen in der Tabelle `job`. Der Worker holt den ältesten `queued`-Job, dessen `run_after` erreicht ist.
+- Parallelität: `WORKER_CONCURRENCY` (Default 1, da GPU/LLM der Engpass sind).
+- **Neustart-sicher:** Beim Start werden `running`-Jobs auf `queued` zurückgesetzt, mit `attempts += 1`. Ab `JOB_MAX_ATTEMPTS` wird der Job `failed` und das Meeting zeigt einen Fehler mit „Erneut versuchen“. Die Transkription beginnt nach einem Abbruch von vorn. Das ist einfach und korrekt; Checkpointing kommt erst, wenn es wehtut.
+- Retry mit Backoff (`run_after = now + 30s·2^attempts`).
+- Jeder Statuswechsel aktualisiert `meeting.status/progress/status_detail` und wird über einen In-Process-Broadcaster an SSE-Abonnenten verteilt.
+
+## 8. Authentifizierung & Autorisierung
+
+- **Login:**
+  1. Service-Bind (`LDAP_APP_DN`).
+  2. Suche nach `(&(objectClass=user)(sAMAccountName=<escaped>))` unter `LDAP_SEARCH_BASE`.
+  3. Bind mit der User-DN und dem eingegebenen Passwort.
+  4. Optional prüfen, ob der Nutzer Mitglied von `LDAP_REQUIRED_GROUP` ist (`memberOf`, rekursiv per `LDAP_MATCHING_RULE_IN_CHAIN`).
+  5. `mail` und `displayName` übernehmen.
+- **Session:**
+  - Signiertes JWT im Cookie `murmur_session` (HttpOnly, Secure, SameSite=Lax), Laufzeit `SESSION_MAX_AGE_HOURS`.
+  - Passwörter werden **nie** gespeichert oder geloggt.
+- **Dev-Modus:** `AUTH_MODE=dev` mit `DEV_USERS=alice:alice,bob:bob` für lokale Entwicklung ohne AD. Beim Start erscheint eine laute Warnung im Log. Der Modus ist in Produktion nicht vorgesehen.
+- **Ownership:**
+  - Eine einzige FastAPI-Dependency `owned_meeting(id, user)` lädt Meetings, **alle** Meeting-Routen nutzen sie.
+  - Listen filtern immer nach `owner_id`.
+  - Tests prüfen für jede Route, dass ein fremder Nutzer 404 bekommt.
+- **Login-Bremse:** einfache In-Memory-Sperre pro Benutzername nach 5 Fehlversuchen für 5 Minuten.
+- **Hinweis:** `LDAP_USE_TLS=false` auf Port 389 überträgt Passwörter im Klartext im LAN. Empfohlen wird LDAPS (636) oder StartTLS. Beides ist über `.env` konfigurierbar.
+
+### 8.1 Externe Clients & API-Tokens
+
+Andere Tools sollen die API nutzen können, z. B. ein Raspberry Pi mit Raummikrofon, ein Diktiergerät-Sync-Skript oder ein Teams-Export-Job. Dafür gibt es **persönliche API-Tokens**:
+
+- Ein Nutzer erstellt sie in den Einstellungen der PWA oder per `POST /me/tokens` (mit Namen, z. B. „Besprechungsraum 2“).
+- Format: `mur_` + 43 Zeichen Zufall (`secrets.token_urlsafe(32)`). In der DB liegt nur der SHA-256-Hash, und der Klartext wird genau einmal angezeigt.
+- Ein Token handelt **als sein Nutzer**: Meetings gehören ihm, er sieht sie in der PWA, und Mails gehen an seine Adresse. Damit gilt die Ownership-Regel unverändert, und es entsteht keine neue Rechtewelt.
+- Laufzeit `API_TOKEN_MAX_DAYS` (Default 365). Tokens lassen sich jederzeit widerrufen.
+- **AD-Abgleich:** Wird ein Token benutzt und liegt die letzte AD-Prüfung des Nutzers länger als 24 h zurück, prüft das Backend per Service-Bind, ob das Konto noch existiert, aktiv ist (`userAccountControl`) und in `LDAP_REQUIRED_GROUP` liegt. Andernfalls gibt es 401. So überleben Tokens das Ausscheiden eines Mitarbeiters nicht.
+- `last_used_at` wird gepflegt und in der UI angezeigt.
+
+Typischer Ablauf eines Headless-Clients (mehr braucht es nicht):
+
+```bash
+H="Authorization: Bearer $MURMUR_TOKEN"
+ID=$(curl -s -H "$H" -H 'Content-Type: application/json' \
+  -d '{"source":"upload","title":"Raum 2 – 14:00","mime":"audio/wav"}' \
+  https://murmur.manner.local/api/meetings | jq -r .id)
+curl -s -H "$H" -X PUT --data-binary @meeting.wav \
+  https://murmur.manner.local/api/meetings/$ID/parts/0/chunks/0
+curl -s -H "$H" -X POST https://murmur.manner.local/api/meetings/$ID/finish
+# Status: GET /api/meetings/$ID pollen oder GET …/events (SSE) abonnieren
+curl -s -H "$H" https://murmur.manner.local/api/meetings/$ID/summary
+```
+
+Ein Gerät, das live streamen will, nutzt dasselbe Chunk-Protokoll wie die PWA mit `source=live`.
+
+Bewusst weggelassen: Webhooks/Callbacks bei Fertigstellung (Polling und SSE reichen; nachrüstbar als `callback_url` am Meeting), getrennte Service-Accounts ohne AD-Nutzer und Token-Scopes. Alle drei kommen erst, wenn ein konkreter Client sie braucht.
+
+## 9. PDF & Mail
+
+- **PDF:** Jinja2-HTML-Template plus CSS (Print-Layout im Murmur-Design) und WeasyPrint.
+  - Inhalt: Kopf mit Titel, Datum, Dauer und Teilnehmenden, danach Zusammenfassung, Beschlüsse, Aufgaben-Tabelle (Was / Wer / Bis), offene Punkte und nächste Schritte.
+  - Im Anhang optional das Transkript (`PDF_INCLUDE_TRANSCRIPT`).
+- **Mail:**
+  - Versand über `aiosmtplib`, HTML-Mail mit Kurzfassung und dem PDF als Anhang an die AD-Mailadresse des Owners.
+  - Aktiv nur, wenn `SMTP_HOST` gesetzt **und** der Nutzer `email_summary` aktiviert hat.
+  - Manuell jederzeit über „Per Mail senden“ auslösbar.
+
+## 10. Aufbewahrung
+
+- `AUDIO_RETENTION_DAYS` (Default 30, `0` = nie löschen): Ein stündlicher Task löscht Audiodateien abgeschlossener Meetings, deren `finished_at` älter ist, und setzt `audio_deleted_at`. Transkript und Protokoll bleiben erhalten.
+- Löscht der Nutzer ein Meeting, wird alles entfernt (DB-Zeilen, Audio, PDF-Cache).
+- Ein `recording`-Meeting ohne Chunk seit `STALE_RECORDING_HOURS` (Default 12) wird automatisch abgeschlossen und in die Pipeline gegeben.
+
+## 11. Deployment
+
+- **`Dockerfile`** (Root, Multi-Stage):
+  1. `node` baut das Frontend.
+  2. `python` + uv installiert das Backend, dazu ffmpeg und die WeasyPrint-Libs.
+  3. Das Frontend-`dist/` wird nach `/app/static` kopiert.
+- **`compose.yaml`:**
+  - `app`: Port 8000 intern, Volume `murmur-data:/data`, `env_file: .env`, Healthcheck
+  - `caddy`: Ports 80/443, `Caddyfile` mit `{$PUBLIC_HOST}` und `tls {$CADDY_TLS:internal}`. HTTPS ist Pflicht, weil Browser das Mikrofon nur in einem sicheren Kontext freigeben.
+  - Profil `asr`: `whisperlivekit`, gebaut aus `external/WhisperLiveKit`, mit GPU. Nur nötig, wenn WLK nicht separat läuft.
+- **`compose.dev.yaml`** (Override):
+  - `app` mit gemountetem Quellcode und `fastapi dev`
+  - zusätzlich `frontend` (Vite-Devserver mit HMR)
+- **Backup:** `murmur.db` (per `sqlite3 .backup`) und `audio/` sichern.
+
+## 12. Konfiguration (`.env`)
+
+Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend01` angelegt. Diese Liste ist maßgeblich:
+
+| Variable | Default | Zweck |
+|---|---|---|
+| `PUBLIC_HOST` | `murmur.manner.local` | Hostname für Caddy/TLS und Links in Mails |
+| `CADDY_TLS` | `internal` | `internal` (Caddy-CA) oder `/certs/cert.pem /certs/key.pem` |
+| `SESSION_SECRET` | – (Pflicht) | Signatur der Session-Cookies |
+| `SESSION_MAX_AGE_HOURS` | `720` | |
+| `API_TOKEN_MAX_DAYS` | `365` | Maximale Laufzeit persönlicher API-Tokens |
+| `DATA_DIR` | `/data` | |
+| `DATABASE_URL` | `sqlite:////data/murmur.db` | |
+| `LOG_LEVEL` | `INFO` | |
+| `AUTH_MODE` | `ldap` | `ldap` \| `dev` |
+| `DEV_USERS` | – | `user:pass,…`, nur bei `AUTH_MODE=dev` |
+| `LDAP_SERVER_HOST` | `192.168.136.2` | |
+| `LDAP_SERVER_PORT` | `389` | |
+| `LDAP_USE_TLS` | `false` | LDAPS/StartTLS empfohlen |
+| `LDAP_APP_DN` | `CN=Mai Ldap,OU=ServiceAccounts,OU=Users,OU=MyBusiness,DC=manner,DC=local` | Service-Account |
+| `LDAP_APP_PASSWORD` | – | **niemals committen** |
+| `LDAP_SEARCH_BASE` | `OU=Employees,OU=SBSUsers,OU=Users,OU=MyBusiness,DC=manner,DC=local` | |
+| `LDAP_ATTRIBUTE_FOR_USERNAME` | `sAMAccountName` | |
+| `LDAP_ATTRIBUTE_FOR_MAIL` | `mail` | |
+| `LDAP_ATTRIBUTE_FOR_DISPLAY_NAME` | `displayName` | |
+| `LDAP_REQUIRED_GROUP` | – | Optional: DN einer Gruppe, die Zugriff erhält |
+| `WLK_BASE_URL` | `http://mai.manner.local:9020` | HTTP-Basis; WS-URL wird abgeleitet |
+| `WLK_LANGUAGE` | `auto` | Sofern von WLK pro Request unterstützt (Spike) |
+| `REUSE_LIVE_TRANSCRIPT` | `false` | s. §5 |
+| `LLM_MODEL` | `openai/nvidia/Qwen3.8-27B-NVFP4` | LiteLLM-Modellstring |
+| `LLM_API_BASE` | `http://mai01.manner.local:8000/v1` | |
+| `LLM_API_KEY` | – | |
+| `LLM_CONTEXT_TOKENS` | `32768` | An das Modell/den Server anpassen |
+| `LLM_MAX_OUTPUT_TOKENS` | `4096` | |
+| `LLM_TEMPERATURE` | `0.1` | |
+| `LLM_TIMEOUT_SECONDS` | `600` | |
+| `LLM_EXTRA_BODY` | – | JSON, wird unverändert durchgereicht |
+| `SUMMARY_LANGUAGE` | `de` | |
+| `WORKER_CONCURRENCY` | `1` | |
+| `JOB_MAX_ATTEMPTS` | `3` | |
+| `AUDIO_RETENTION_DAYS` | `30` | `0` = nie |
+| `STALE_RECORDING_HOURS` | `12` | |
+| `MAX_UPLOAD_MB` | `2048` | |
+| `SMTP_HOST` | – | Leer = Mail deaktiviert |
+| `SMTP_PORT` | `587` | |
+| `SMTP_USER` / `SMTP_PASSWORD` | – | |
+| `SMTP_STARTTLS` | `true` | |
+| `SMTP_FROM` | `Murmur <murmur@manner.de>` | |
+| `PDF_INCLUDE_TRANSCRIPT` | `false` | |
+
+## 13. Repository-Struktur (Ziel)
+
+```
+murmur/
+├─ AGENTS.md  CLAUDE.md  README.md
+├─ .env.example  .gitignore  .gitmodules
+├─ Dockerfile  compose.yaml  compose.dev.yaml  Caddyfile
+├─ .vscode/                 # extensions, launch, tasks, settings
+├─ docs/                    # vision, architecture, roadmaps
+├─ external/WhisperLiveKit/ # Git-Submodul (nur Referenz / optionales Self-Hosting)
+├─ backend/
+│  ├─ AGENTS.md  pyproject.toml  uv.lock  alembic.ini
+│  ├─ app/
+│  │  ├─ main.py  config.py  db.py  models.py  deps.py
+│  │  ├─ auth.py  storage.py  events.py  worker.py
+│  │  ├─ wlk.py  llm.py  summarize.py  speakers.py
+│  │  ├─ pdf.py  mail.py  retention.py
+│  │  ├─ routes/            # auth.py, meetings.py, me.py, directory.py, system.py
+│  │  ├─ prompts/           # *.md
+│  │  └─ templates/         # summary.html, summary.css, mail.html
+│  ├─ migrations/
+│  └─ tests/                # inkl. fake_wlk.py, Audio-Fixtures
+└─ frontend/
+   ├─ AGENTS.md  package.json  vite.config.ts  biome.json  index.html
+   ├─ public/               # Icons, Manifest-Assets
+   └─ src/
+      ├─ main.tsx  app.tsx  routes.tsx
+      ├─ lib/               # api.ts, api-types.ts (generiert), sse.ts, format.ts
+      ├─ components/ui/     # Design-System
+      ├─ features/
+      │  ├─ auth/  meetings/  recorder/  upload/
+      │  ├─ transcript/  speakers/  summary/  settings/
+      └─ styles/            # index.css (Tailwind + Tokens)
+```
+
+## 14. Entscheidungen (Log)
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 2026-11-04 | SQLite statt PocketBase | s. §2.3 |
+| 2026-11-04 | Ein Prozess, DB-basierte Job-Queue statt Celery/Redis | Betriebsaufwand; Upgrade-Pfad in §2.2 |
+| 2026-11-04 | Chunk-Upload per HTTP PUT + SSE statt bidirektionalem WebSocket | Idempotent, wiederaufnehmbar, Proxy-freundlich |
+| 2026-11-04 | Finale Transkription immer aus gespeicherter Datei via WLK-WS | Eine Pipeline für Live & Upload, konsistente Sprecher |
+| 2026-11-04 | Map-Reduce mit Segment-Referenzen, Validierung im Code | Lange Meetings + „nichts erfinden“ |
+| 2026-11-04 | Sprecher-Platzhalter `@A` im LLM-Output | Umbenennen ohne neuen LLM-Lauf |
+| 2026-11-04 | API ist öffentlicher Vertrag; persönliche Bearer-Tokens zusätzlich zum Cookie | Externe Clients (z. B. Raspberry Pi im Besprechungsraum) ohne neue Rechtewelt |
+| _offen_ | WLK-WS-Protokoll & Langzeitverhalten | Spike in `backend05` |

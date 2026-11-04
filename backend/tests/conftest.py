@@ -38,3 +38,28 @@ def login(client: TestClient, username: str = "alice", password: str | None = No
     return client.post(
         "/api/auth/login", json={"username": username, "password": password or username}
     )
+
+
+class FakeLLM:
+    """Scripted LLM replies, served through litellm's own `mock_response` (no network)."""
+
+    def __init__(self) -> None:
+        self.replies: list[str] = ['{"speakers": []}']
+        self.calls: list[dict] = []
+
+
+@pytest.fixture(autouse=True)
+def fake_llm(monkeypatch):
+    """No test may reach a real LLM: every litellm call is answered from `fake_llm.replies`."""
+    import litellm
+
+    fake = FakeLLM()
+    real = litellm.acompletion
+
+    async def acompletion(**kwargs):
+        fake.calls.append(kwargs)
+        reply = fake.replies.pop(0) if len(fake.replies) > 1 else fake.replies[0]
+        return await real(mock_response=reply, **kwargs)
+
+    monkeypatch.setattr("litellm.acompletion", acompletion)
+    return fake

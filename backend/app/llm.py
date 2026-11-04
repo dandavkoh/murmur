@@ -1,0 +1,87 @@
+"""The ONLY way to the LLM (docs/architecture.md §6): LiteLLM, configured purely via settings."""
+
+import logging
+import os
+import re
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+# litellm would otherwise load a `.env` into os.environ on import (DEV mode); config = Settings only
+os.environ.setdefault("LITELLM_MODE", "PRODUCTION")
+
+import litellm  # noqa: E402
+from pydantic import BaseModel, ValidationError
+
+from app.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+PROMPT_DIR = Path(__file__).parent / "prompts"
+# `<think>…</think>`, or only the closing tag when the chat template already opened the block
+_THINK_RE = re.compile(r"<think>.*?</think>|^.*?</think>", re.DOTALL)
+_REPAIR_PROMPT = (
+    "Your previous answer was not valid. Problem: {problem}\n"
+    "Answer again with ONLY the corrected JSON object, nothing else."
+)
+MAX_PROBLEM_LEN = 1000
+
+
+class LLMError(Exception):
+    """The model did not deliver usable JSON, even after the repair retry."""
+
+
+@cache
+def load_prompt(name: str) -> str:
+    return (PROMPT_DIR / f"{name}.md").read_text(encoding="utf-8")
+
+
+def strip_think(text: str) -> str:
+    return _THINK_RE.sub("", text).strip()
+
+
+def _json_part(text: str) -> str:
+    """The outermost JSON object in `text` (models add code fences or a sentence around it)."""
+    start, end = text.find("{"), text.rfind("}")
+    return text[start : end + 1] if 0 <= start < end else text
+
+
+def _parse[T: BaseModel](raw: str, schema: type[T]) -> T:
+    return schema.model_validate_json(_json_part(strip_think(raw)))
+
+
+async def _ask(messages: list[dict[str, Any]]) -> str:
+    s = get_settings()
+    kwargs: dict[str, Any] = {
+        "model": s.llm_model,
+        "messages": messages,
+        "api_base": s.llm_api_base,
+        # a keyless OpenAI-compatible server still needs *some* key for the client library
+        "api_key": s.llm_api_key or "not-needed",
+        "temperature": s.llm_temperature,
+        "max_tokens": s.llm_max_output_tokens,
+        "timeout": s.llm_timeout_seconds,
+    }
+    if s.llm_extra_body:
+        kwargs["extra_body"] = s.llm_extra_body  # passed through unchanged
+    response = await litellm.acompletion(**kwargs)
+    return response.choices[0].message.content or ""
+
+
+async def complete_json[T: BaseModel](messages: list[dict[str, Any]], schema: type[T]) -> T:
+    """Ask for a JSON object matching `schema`; one repair retry that shows the model its error."""
+    raw = await _ask(messages)
+    try:
+        return _parse(raw, schema)
+    except (ValidationError, ValueError) as exc:
+        problem = str(exc)[:MAX_PROBLEM_LEN]
+        logger.warning("LLM answer failed validation, retrying once: %s", problem.splitlines()[0])
+        repair = [
+            *messages,
+            {"role": "assistant", "content": strip_think(raw)},
+            {"role": "user", "content": _REPAIR_PROMPT.format(problem=problem)},
+        ]
+    try:
+        return _parse(await _ask(repair), schema)
+    except (ValidationError, ValueError) as exc:
+        raise LLMError(f"invalid JSON after repair retry: {str(exc)[:200]}") from exc

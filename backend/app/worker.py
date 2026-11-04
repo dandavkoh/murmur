@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import delete, update
 from sqlmodel import Session, col, select
 
-from app import storage, wlk
+from app import speakers, storage, wlk
 from app.config import get_settings
 from app.db import get_engine
 from app.events import broadcaster
@@ -393,6 +393,10 @@ async def transcribe_job(job: JobInfo) -> None:
 
 @handler(JobKind.speakers)
 async def speakers_job(job: JobInfo) -> None:
-    # ponytail: stub until backend07 (speaker suggestions) / backend08 (summary job); finishes the
-    # meeting right after the transcript so the pipeline is usable end to end meanwhile.
+    try:
+        await speakers.suggest(job.meeting_id)
+    except Exception:  # suggestions are a nicety: never fail the pipeline over them
+        logger.exception("Speaker suggestions failed for meeting %s; continuing", job.meeting_id)
+    # ponytail: stub until backend08 (summarize job) takes over and chains from here; it finishes
+    # the meeting so the pipeline is usable end to end meanwhile.
     await set_meeting(job.meeting_id, status=MeetingStatus.done, progress=1.0, status_detail=None)

@@ -18,6 +18,8 @@ MATRIX = [
     ("GET", "/api/meetings/{meeting_id}/audio", {}),
     ("POST", "/api/meetings/{meeting_id}/retry", {}),
     ("GET", "/api/meetings/{meeting_id}/events", {}),
+    ("GET", "/api/meetings/{meeting_id}/speakers", {}),
+    ("PUT", "/api/meetings/{meeting_id}/speakers", {"json": {"speakers": []}}),
 ]
 
 

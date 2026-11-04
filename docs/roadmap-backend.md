@@ -201,21 +201,29 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## backend07 – Sprecher-Zuordnung
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Sprecher benennen, mit LLM-Vorschlägen.
 
-- [ ] `app/llm.py`:
+- [x] `app/llm.py`:
   - `complete_json(messages, schema)` über LiteLLM, Settings aus `.env`, `LLM_EXTRA_BODY` durchreichen
   - `<think>`-Strip, Pydantic-Validierung mit einem Reparatur-Retry
   - keinerlei anbieterspezifischer Code
-- [ ] `app/speakers.py` + Prompt `prompts/speakers.md`: pro Label Beispielzitate + Namensnennungen → `suggested_name`, `reason`
-- [ ] Job `speakers` (Fehler hier sind **nicht** fatal → weiter mit `summarize`)
-- [ ] `GET /meetings/{id}/speakers` (inkl. Redeanteil und 3 Beispielzitaten), `PUT` (Namen setzen)
-- [ ] Tests mit `litellm`-`mock_response`
+- [x] `app/speakers.py` + Prompt `prompts/speakers.md`: pro Label Beispielzitate + Namensnennungen → `suggested_name`, `reason`
+- [x] Job `speakers` (Fehler hier sind **nicht** fatal → weiter mit `summarize`)
+- [x] `GET /meetings/{id}/speakers` (inkl. Redeanteil und 3 Beispielzitaten), `PUT` (Namen setzen)
+- [x] Tests mit `litellm`-`mock_response`
 
 **Akzeptanz:** Für `sample_speech.wav` werden „Steve“/„Katie“ vorgeschlagen; Umbenennen per API funktioniert.
 
-**Notizen:** –
+**Notizen:**
+- `app/llm.py`: `complete_json(messages, schema)` über `litellm.acompletion`; Modell, Base, Key, Temperatur, Max-Tokens, Timeout aus Settings, `LLM_EXTRA_BODY` unverändert als `extra_body`. Kein `response_format` (nicht jeder OpenAI-kompatible Server kennt es), das JSON wird per Prompt verlangt und aus der Antwort geschnitten (`<think>…</think>` bzw. nur `</think>`, Code-Fences, Text drumherum). Bei Validierungsfehler genau **ein** Reparatur-Retry mit der Fehlermeldung, danach `LLMError`. Ohne `LLM_API_KEY` wird der Platzhalter `not-needed` übergeben (die Client-Bibliothek verlangt einen Key).
+- **litellm lädt beim Import `.env` in `os.environ`** (DEV-Modus); das würde `Settings` unterlaufen und brach einen Config-Test. `llm.py` setzt daher `LITELLM_MODE=PRODUCTION` vor dem Import.
+- `app/speakers.py` + `prompts/speakers.md`: das LLM bekommt das Transkript als `[A] text` (am Kontextbudget abgeschnitten, `ponytail`: Namen fallen meist früh) und liefert `{label, suggested_name|null, reason}`. Im Code erzwungen: unbekannte Labels werden ignoriert, ein Name, dessen erstes Wort im Transkript nicht vorkommt, wird verworfen („nichts erfinden“). Es wird nur `suggested_name` geschrieben, nie `name`; ein erneuter Lauf überschreibt alte Vorschläge (idempotent).
+- Job `speakers`: jeder Fehler wird geloggt und ist nicht fatal. Weil `summarize` erst in backend08 kommt, setzt der Handler danach weiterhin das Meeting auf `done` (Stub-Rest, `ponytail`-Kommentar).
+- `GET /meetings/{id}/speakers` → `[{label, name, suggested_name, suggestion_reason, share, quotes}]` (`share` = Sprechzeitanteil, `quotes` = die 3 längsten Segmente); `PUT` setzt `name` für die übergebenen Labels (leer/`null` löscht; unbekanntes Label → 422 `unknown_speaker`). Neue Datei `routes/speakers.py`, Ownership-Matrix ergänzt. `litellm` ist neue Dependency (steht im Stack).
+- Tests: `conftest.fake_llm` (autouse) beantwortet jeden litellm-Aufruf über `mock_response`; so kann kein Test das echte LLM erreichen.
+- **Geprüft gegen das echte LLM** (`mai01.manner.local:8000`, `Qwen3.8-27B-NVFP4`): `suggest()` auf einem Transkript mit „I'm Steve“ / „thank you Katie“ → A = Steve, B = Katie, mit plausiblen Begründungen. **Abweichung von der Akzeptanz:** `sample_speech.wav` ist ein 3-s-Signal ohne Sprache (WLK liefert 0 Segmente) und `tts_meeting.ogg` enthält keine Namen; ein Lauf mit „Steve“/„Katie“ auf echtem Audio war daher nicht möglich, das Transkript wurde von Hand angelegt. `ruff` und `pytest` grün (145 Tests).
+
 
 ---
 

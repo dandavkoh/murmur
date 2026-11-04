@@ -395,8 +395,13 @@ async def transcribe_job(job: JobInfo) -> None:
 async def speakers_job(job: JobInfo) -> None:
     try:
         await speakers.suggest(job.meeting_id)
-    except Exception:  # suggestions are a nicety: never fail the pipeline over them
-        logger.exception("Speaker suggestions failed for meeting %s; continuing", job.meeting_id)
+    except Exception as exc:  # suggestions are a nicety: never fail the pipeline over them
+        # type only at ERROR: provider/validation messages can echo transcript text
+        logger.error(
+            "Speaker suggestions failed for meeting %s (%s); continuing",
+            job.meeting_id, type(exc).__name__,
+        )  # fmt: skip
+        logger.debug("Speaker suggestion failure details", exc_info=True)
     # ponytail: stub until backend08 (summarize job) takes over and chains from here; it finishes
     # the meeting so the pipeline is usable end to end meanwhile.
     await set_meeting(job.meeting_id, status=MeetingStatus.done, progress=1.0, status_detail=None)

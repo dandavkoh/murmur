@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 
 from pydantic import BaseModel
 from sqlmodel import Session, col, select
@@ -15,6 +16,29 @@ logger = logging.getLogger(__name__)
 
 MAX_NAME_LEN = 100
 MAX_REASON_LEN = 300
+MIN_NAME_LEN = 2
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def clean_name(raw: str | None) -> str | None:
+    """Single-line display name, or None if blank. Raises ValueError for unusable input.
+
+    Names end up in prompts, PDF and mail headers, so whitespace is collapsed and control
+    characters are refused.
+    """
+    name = " ".join((raw or "").split())
+    if _CONTROL_RE.search(name):
+        raise ValueError("control characters are not allowed in names")
+    if len(name) > MAX_NAME_LEN:
+        raise ValueError(f"name longer than {MAX_NAME_LEN} characters")
+    return name or None
+
+
+def _in_transcript(name: str, transcript: str) -> bool:
+    """Every word of the name occurs as a whole word (no 'Al' inside 'also')."""
+    return all(re.search(rf"\b{re.escape(tok)}\b", transcript, re.I) for tok in name.split())
+
+
 PROMPT_OVERHEAD_TOKENS = 1000
 CHARS_PER_TOKEN = 3  # conservative; avoids a token-counter round trip for this small step
 
@@ -41,7 +65,8 @@ def _transcript(segments: list[Segment]) -> str:
     ) * CHARS_PER_TOKEN
     lines, used = [], 0
     for seg in segments:
-        line = f"[{seg.speaker or '?'}] {seg.text.strip()}"
+        text = " ".join(seg.text.split())  # one line: a segment cannot fake a `[B]` line
+        line = f"[{seg.speaker or '?'}] {text}"
         used += len(line) + 1
         if used > budget:
             break
@@ -53,15 +78,22 @@ def _clean(
     result: Suggestions, labels: set[str], transcript: str
 ) -> dict[str, tuple[str | None, str | None]]:
     """label -> (name, reason). Drops unknown labels and names the transcript never contains."""
-    lowered, out = transcript.lower(), {}
+    out = {}
     for item in result.speakers:
         if item.label not in labels:
             continue
-        name = (item.suggested_name or "").strip()[:MAX_NAME_LEN]
-        if name and name.split()[0].lower() not in lowered:  # code-enforced "don't invent"
+        try:
+            name = clean_name(item.suggested_name)
+        except ValueError:
+            name = None
+        # code-enforced "don't invent": the name must really occur in the transcript
+        if name and (
+            len(name) < MIN_NAME_LEN or name in labels or not _in_transcript(name, transcript)
+        ):
             logger.warning("Dropping suggested name not found in transcript (label %s)", item.label)
-            name = ""
-        out[item.label] = (name or None, item.reason.strip()[:MAX_REASON_LEN] or None)
+            name = None
+        reason = " ".join(item.reason.split())[:MAX_REASON_LEN]
+        out[item.label] = (name, reason or None) if name else (None, reason or None)
     return out
 
 
@@ -91,6 +123,8 @@ async def suggest(meeting_id: str) -> None:
     if not labels:
         return
     transcript = _transcript(segments)
+    if not transcript:
+        return
     messages = [
         {"role": "system", "content": llm.load_prompt("speakers")},
         {"role": "user", "content": f"Labels: {', '.join(sorted(labels))}\n\n{transcript}"},

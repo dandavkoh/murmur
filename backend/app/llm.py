@@ -65,7 +65,7 @@ async def _ask(messages: list[dict[str, Any]]) -> str:
     if s.llm_extra_body:
         kwargs["extra_body"] = s.llm_extra_body  # passed through unchanged
     response = await litellm.acompletion(**kwargs)
-    return response.choices[0].message.content or ""
+    return (response.choices[0].message.content or "") if response.choices else ""
 
 
 async def complete_json[T: BaseModel](messages: list[dict[str, Any]], schema: type[T]) -> T:
@@ -74,8 +74,10 @@ async def complete_json[T: BaseModel](messages: list[dict[str, Any]], schema: ty
     try:
         return _parse(raw, schema)
     except (ValidationError, ValueError) as exc:
-        problem = str(exc)[:MAX_PROBLEM_LEN]
-        logger.warning("LLM answer failed validation, retrying once: %s", problem.splitlines()[0])
+        problem = str(exc)[
+            :MAX_PROBLEM_LEN
+        ]  # sent back to the model only: it echoes its own output
+        logger.warning("LLM answer failed validation (%s), retrying once", type(exc).__name__)
         repair = [
             *messages,
             {"role": "assistant", "content": strip_think(raw)},
@@ -84,4 +86,4 @@ async def complete_json[T: BaseModel](messages: list[dict[str, Any]], schema: ty
     try:
         return _parse(await _ask(repair), schema)
     except (ValidationError, ValueError) as exc:
-        raise LLMError(f"invalid JSON after repair retry: {str(exc)[:200]}") from exc
+        raise LLMError(f"invalid JSON after repair retry ({type(exc).__name__})") from exc

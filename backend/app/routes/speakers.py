@@ -1,18 +1,19 @@
 """Speaker names: read suggestions + stats, set the real names."""
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
-from sqlmodel import col, select
+from pydantic import BaseModel, Field, field_validator
+from sqlmodel import Session, col, select
 
 from app.deps import OwnedMeeting, SessionDep
 from app.errors import ApiError, error_responses
 from app.models import Segment, Speaker
+from app.speakers import MAX_NAME_LEN, clean_name
 
 router = APIRouter(prefix="/meetings", tags=["speakers"])
 
 QUOTES = 3
 QUOTE_MAX_LEN = 200
-MAX_NAME_LEN = 100
+MAX_LABEL_LEN = 10
 
 
 class SpeakerOut(BaseModel):
@@ -25,17 +26,22 @@ class SpeakerOut(BaseModel):
 
 
 class SpeakerName(BaseModel):
-    label: str
+    label: str = Field(max_length=MAX_LABEL_LEN)
     name: str | None = Field(
-        max_length=MAX_NAME_LEN, description="New name; null or blank removes it"
+        description=f"New name (one line, max {MAX_NAME_LEN} chars); null or blank removes it"
     )
+
+    @field_validator("name")
+    @classmethod
+    def _single_line(cls, value: str | None) -> str | None:
+        return clean_name(value)
 
 
 class SpeakersUpdate(BaseModel):
     speakers: list[SpeakerName]
 
 
-def _speakers_out(meeting_id: str, db: SessionDep) -> list[SpeakerOut]:
+def _speakers_out(meeting_id: str, db: Session) -> list[SpeakerOut]:
     rows = db.exec(
         select(Speaker).where(Speaker.meeting_id == meeting_id).order_by(col(Speaker.label))
     )
@@ -72,7 +78,7 @@ def get_speakers(meeting: OwnedMeeting, db: SessionDep) -> list[SpeakerOut]:
     "/{meeting_id}/speakers",
     summary="Set speaker names",
     description="Sets `name` for the given labels (others stay unchanged). "
-    "Unknown labels yield 422 `unknown_speaker`.",
+    "Unknown labels yield 422 `unknown_speaker`, repeated labels 422 `duplicate_speaker`.",
     response_model=list[SpeakerOut],
     responses=error_responses(401, 404, 422),
 )
@@ -80,11 +86,14 @@ def put_speakers(meeting: OwnedMeeting, body: SpeakersUpdate, db: SessionDep) ->
     by_label = {
         sp.label: sp for sp in db.exec(select(Speaker).where(Speaker.meeting_id == meeting.id))
     }
+    labels = [item.label for item in body.speakers]
+    if len(set(labels)) != len(labels):
+        raise ApiError("duplicate_speaker", "Ein Sprecher wurde mehrfach angegeben.", 422)
     for item in body.speakers:
         if item.label not in by_label:
             raise ApiError("unknown_speaker", f"Unbekannter Sprecher: {item.label}", 422)
     for item in body.speakers:
-        by_label[item.label].name = (item.name or "").strip() or None
+        by_label[item.label].name = item.name
         db.add(by_label[item.label])
     db.commit()
     return _speakers_out(meeting.id, db)

@@ -46,6 +46,14 @@ IDLE_TIMEOUT_S = 120  # no chunk for this long: release the WLK session (this pa
 CLOSE_TIMEOUT_S = 5  # how long a closing session may wait for WLK's final flush
 STALE_SWEEP_INTERVAL_S = 600
 NO_AUDIO_MESSAGE = "Die Aufnahme enthielt kein Audio."
+UNREADABLE_AUDIO_MESSAGE = "Die Aufnahme ist nicht lesbar."
+# ponytail: any ffprobe failure counts as unreadable (a transient one, e.g. OOM, fails the meeting
+# too, and one bad part fails all); upgrade path: bounded retries or skipping the bad part.
+# finish errors that can never heal by waiting: the meeting is failed instead of retried every sweep
+PERMANENT_FINISH_ERRORS = {
+    "no_audio": NO_AUDIO_MESSAGE,
+    "audio_unreadable": UNREADABLE_AUDIO_MESSAGE,
+}
 
 
 class _Live:
@@ -282,9 +290,13 @@ async def sweep_stale() -> int:
                 try:
                     await finish_meeting(meeting, db)
                 except ApiError as exc:
-                    if exc.code != "no_audio":
-                        raise
-                    meeting.status, meeting.error = MeetingStatus.failed, NO_AUDIO_MESSAGE
+                    if exc.code not in PERMANENT_FINISH_ERRORS:
+                        raise  # e.g. ffprobe missing: transient, the next sweep tries again
+                    db.refresh(meeting)
+                    if meeting.status != MeetingStatus.recording:
+                        continue  # the user finished it while we were probing
+                    meeting.status = MeetingStatus.failed
+                    meeting.error = PERMANENT_FINISH_ERRORS[exc.code]
                     db.add(meeting)
                     db.commit()
                     broadcaster.publish(meeting_id, "status", {

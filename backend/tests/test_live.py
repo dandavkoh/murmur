@@ -179,6 +179,28 @@ async def test_sweep_finishes_only_stale_recordings(client, live_id, monkeypatch
         assert (failed.status, failed.error) == (MeetingStatus.failed, live.NO_AUDIO_MESSAGE)
 
 
+async def test_sweep_fails_unreadable_audio_once_instead_of_retrying(client, live_id, monkeypatch):
+    from app.media import MediaError
+
+    client.put(f"/api/meetings/{live_id}/parts/0/chunks/0", content=CHUNK)
+
+    async def unreadable(_path):
+        raise MediaError("corrupt")
+
+    monkeypatch.setattr("app.media.probe_duration", unreadable)
+    monkeypatch.setattr(get_settings(), "stale_recording_hours", 0)
+    with Session(get_engine()) as s:
+        m = s.get(Meeting, live_id)
+        m.created_at = utcnow().replace(year=2020)
+        s.add(m)
+        s.commit()
+    assert await live.sweep_stale() == 1
+    with Session(get_engine()) as s:
+        m = s.get(Meeting, live_id)
+        assert (m.status, m.error) == (MeetingStatus.failed, live.UNREADABLE_AUDIO_MESSAGE)
+    assert await live.sweep_stale() == 0  # not picked up again
+
+
 async def test_connect_timeout_marks_preview_degraded(live_id, monkeypatch):
     def timing_out(*_a, **_k):
         raise TimeoutError("connect")

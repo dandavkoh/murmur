@@ -41,6 +41,14 @@
       "problemMatcher": []
     },
     {
+      "label": "E2E: test",
+      "type": "shell",
+      "command": "npm run e2e",
+      "options": { "cwd": "${workspaceFolder}/e2e" },
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
       "label": "Frontend: lint",
       "type": "shell",
       "command": "npm run lint && npm run typecheck",

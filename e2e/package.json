@@ -1,0 +1,11 @@
+{
+  "name": "murmur-e2e",
+  "private": true,
+  "scripts": {
+    "e2e": "playwright test",
+    "e2e:install": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1"
+  }
+}

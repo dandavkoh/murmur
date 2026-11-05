@@ -222,7 +222,7 @@ Die Repo-Konfiguration liegt in `.vscode/`:
   - *Backend: FastAPI*: Uvicorn mit debugpy, Breakpoints im Backend
   - *Frontend: Chrome*: öffnet `localhost:5173` mit Debugger
   - *Full Stack*: beides zusammen
-- **Tasks** (`tasks.json`): Backend-Tests, Frontend-Tests, Lint, `gen:api`
+- **Tasks** (`tasks.json`): Backend-Tests, Frontend-Tests, E2E-Tests, Lint, `gen:api`
 - **Interpreter**: `backend/.venv` (wird durch `uv sync` angelegt), in `settings.json` vorkonfiguriert.
 
 Workspace öffnen: `code .` im Repo-Root.
@@ -251,15 +251,32 @@ docker compose -f compose.yaml -f compose.dev.yaml exec app uv run pytest
 |---|---|
 | Backend | `cd backend && uv run pytest` |
 | Frontend | `cd frontend && npm test` |
-| End-to-End (ab integration02) | `npm run e2e` (siehe `e2e/`) |
+| End-to-End | `cd e2e && npm run e2e` (VS Code: Task *E2E: test*) |
 
 In den Tests werden externe Dienste gefakt (LDAP-Mock, Fake-WhisperLiveKit, LLM-Mock, SMTP-Fake). Für Unit- und Integrationstests ist also kein Firmennetz nötig.
+
+#### End-to-End-Tests (`e2e/`)
+
+Playwright mit Chromium im Mobile-Viewport (Pixel 7) gegen den Dev-Stack: Vite-Devserver plus Backend mit `AUTH_MODE=dev` (Nutzer `alice`, `bob`). Das Mikrofon ist ein Fake-Gerät, das `backend/tests/fixtures/sample_speech.wav` in Schleife abspielt. Playwright startet alles selbst; jeder Lauf beginnt mit leerer Datenbank.
+
+```bash
+cd e2e
+npm install
+npm run e2e:install   # einmalig: Chromium für Playwright
+npm run e2e           # ca. 3 Minuten; Bericht: npx playwright show-report
+```
+
+- **Szenarien:** Login, Aufnahme 60 s bis zum fertigen Protokoll, Upload, Sprecher umbenennen (Name im Protokoll), PDF, Löschen, User B sieht die Meeting-URL von User A nur als „nicht gefunden“, Headless-Client (Token in der UI anlegen → `scripts/upload.sh` → Meeting in der PWA → Token widerrufen → 401), Reload während der Aufnahme → Fortsetzen → beide Abschnitte vollständig auf dem Server.
+- **Kein Firmennetz nötig:** `e2e/stack.py` startet ein Fake-WhisperLiveKit und das Backend; das LLM antwortet über LiteLLMs `mock_response` (per `LLM_EXTRA_PARAMS`) mit einem festen Protokoll.
+- **Backend läuft per Default im App-Image (Docker)**, damit das PDF auf jedem Rechner wie in Produktion gerendert wird; die aktuellen Quellen aus `backend/` werden hineingemountet. Der erste Lauf baut das Image. Ohne Docker: `E2E_BACKEND=local npm run e2e` (braucht `uv`, ffmpeg und die WeasyPrint-Libs).
+- Ports 8765 (API) und 5180 (Vite), änderbar mit `E2E_API_PORT` / `E2E_WEB_PORT`. Das Headless-Szenario braucht `bash`, `curl` und `jq` (Windows: Git Bash; anderer Pfad per `E2E_BASH`).
 
 ### Projektstruktur
 
 ```
 ├─ backend/              FastAPI-App (siehe backend/AGENTS.md)
 ├─ frontend/             React-PWA (siehe frontend/AGENTS.md)
+├─ e2e/                  Playwright-End-to-End-Tests
 ├─ docs/                 Vision, Architektur, Roadmaps
 ├─ external/WhisperLiveKit   Git-Submodul (Referenz / optionales Self-Hosting)
 ├─ Dockerfile            ein Image: Frontend-Build + Backend

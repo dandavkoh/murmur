@@ -33,26 +33,35 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## integration02 – End-to-End-Tests
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Automatisierte Absicherung der Kern-Flows.
 
-- [ ] Playwright in `e2e/` (Chromium, Mobile-Viewport), läuft gegen den Dev-Stack mit `AUTH_MODE=dev`
-- [ ] Fake-Mikrofon: `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=sample_speech.wav`
-- [ ] Szenarien:
+- [x] Playwright in `e2e/` (Chromium, Mobile-Viewport), läuft gegen den Dev-Stack mit `AUTH_MODE=dev`
+- [x] Fake-Mikrofon: `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=sample_speech.wav`
+- [x] Szenarien:
   - Login
   - Aufnahme 60 s → Stopp → Status bis `done` → Protokoll sichtbar
   - Upload
   - Sprecher umbenennen → Name im Protokoll
   - PDF-Download
   - Löschen
-- [ ] Sicherheits-Szenario: User B öffnet die URL eines Meetings von User A → „nicht gefunden“
-- [ ] Headless-Client-Szenario: Token in der UI anlegen → `scripts/upload.sh` lädt eine Datei hoch → Meeting erscheint in der PWA des Token-Besitzers → Token widerrufen → Skript bekommt 401
-- [ ] Wiederaufnahme-Szenario: Reload während der Aufnahme → Fortsetzen-Dialog → vollständiges Audio
-- [ ] Ziel `npm run e2e` (bzw. Task in VS Code), Doku im README
+- [x] Sicherheits-Szenario: User B öffnet die URL eines Meetings von User A → „nicht gefunden“
+- [x] Headless-Client-Szenario: Token in der UI anlegen → `scripts/upload.sh` lädt eine Datei hoch → Meeting erscheint in der PWA des Token-Besitzers → Token widerrufen → Skript bekommt 401
+- [x] Wiederaufnahme-Szenario: Reload während der Aufnahme → Fortsetzen-Dialog → vollständiges Audio
+- [x] Ziel `npm run e2e` (bzw. Task in VS Code), Doku im README
 
 **Akzeptanz:** Alle Szenarien laufen lokal reproduzierbar grün (gegen echte WLK/LLM im Firmennetz oder mit `fake_wlk` + LLM-Mock-Konfiguration).
 
-**Notizen:** –
+**Notizen:**
+- Aufbau: `e2e/` ist ein eigenes kleines npm-Paket (nur `@playwright/test`). Playwright startet zwei Webserver: Vite-Devserver (:5180, `/api`-Proxy) und `e2e/stack.py` (:8765) = Backend mit `AUTH_MODE=dev` (`alice`, `bob`) plus `FakeWLK` aus `backend/tests/fake_wlk.py`, frische Temp-DB pro Lauf. Ein Worker, keine Retries: grün heißt wirklich grün.
+- **LLM-Mock ohne Backend-Änderung:** `LLM_EXTRA_PARAMS={"mock_response": "<json>"}` – LiteLLM antwortet selbst, der Code-Pfad ist derselbe wie in Produktion (inkl. `ground()`, Refs auf S0000–S0002). Eine Antwort bedient Sprecher- und Protokollschritt (Pydantic ignoriert die jeweils fremden Felder).
+- **Abweichung Backend im Docker-Image:** Auf dem Windows-Testrechner fehlen die WeasyPrint-Libs (GTK/Pango), das PDF-Szenario lieferte lokal 500. `e2e/start-backend.js` baut daher per Default das App-Image und startet `stack.py` darin (aktuelle `backend/app`, `backend/tests` gemountet); `E2E_BACKEND=local` nutzt `uv` direkt. Der Container wird per `globalTeardown` entfernt, weil Playwright unter Windows nur die Docker-CLI beendet.
+- Fake-Mikrofon: `--use-file-for-fake-audio-capture=backend/tests/fixtures/sample_speech.wav` (3-s-Ton in Schleife). Inhaltlich egal, weil das Fake-WLK feste Segmente liefert; geprüft wird die Pipeline, nicht die Erkennung (das macht `scripts/smoke.sh` gegen echtes WLK/LLM).
+- Login wird einmal über die UI getestet, sonst per `POST /api/auth/login` im Browser-Kontext (schneller, gleiche Cookies). Meetings für Umbenennen/PDF/Löschen/Sicherheit werden per API wie `upload.sh` angelegt; das Upload-Szenario selbst läuft über die UI.
+- Wiederaufnahme: geprüft, dass Teil 0 und Teil 1 auf dem Server liegen (`bytes > 0`, `closed`) und `duration_s` ≥ Aufnahmezeit − 5 s. Beim Reload geht bis zu ein Timeslice (`CHUNK_MS` = 3 s) verloren, das ist so entworfen (recorder-controller.ts).
+- Sicherheit: User B bekommt in der PWA „Meeting not found“, zusätzlich 404 auf Detail, Summary, PDF, Transcript, Speakers; seine Liste bleibt leer.
+- Headless: `scripts/upload.sh` läuft über Git Bash (unter Windows sonst evtl. WSL-`bash`; `E2E_BASH` überschreibt), `POLL_SECONDS=1`. Nach dem Widerruf scheitert das Skript mit `curl: (22) … 401`.
+- Reproduzierbarkeit: 3 Läufe direkt hintereinander, jeweils 9/9 grün (je ca. 3 min).
 
 ---
 

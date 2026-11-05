@@ -21,6 +21,7 @@ import {
 } from "./meetings";
 
 const SEARCH_DEBOUNCE_MS = 300;
+const SEARCH_MAX_LENGTH = 100;
 const SCROLL_PREFETCH_PX = 600;
 const STAGGER_LIMIT = 10;
 const SKELETON_COUNT = 5;
@@ -49,11 +50,12 @@ export function MeetingsPage() {
   const rename = useRenameMeeting();
   const remove = useDeleteMeeting();
 
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !hasNextPage) return;
+    // After a failed page the user retries with the button; no automatic loop while the sentinel stays visible.
+    if (!el || !hasNextPage || isFetchNextPageError) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry?.isIntersecting && !isFetchingNextPage) void fetchNextPage();
@@ -62,7 +64,7 @@ export function MeetingsPage() {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
   const groups = groupByAge(items);
@@ -71,8 +73,11 @@ export function MeetingsPage() {
     setTarget(m);
     setMode("menu");
   };
-  const failed = (e: unknown) =>
-    toast(e instanceof ApiError ? e.userMessage : t("errors.unknown"), "danger");
+  // Errors show inside the dialog: a toast would sit under the modal <dialog> and stay invisible.
+  const errorText = (e: unknown) =>
+    e ? (e instanceof ApiError ? e.userMessage : t("errors.unknown")) : null;
+  const renameError = errorText(rename.error);
+  const deleteError = errorText(remove.error);
 
   const submitRename = (e: FormEvent) => {
     e.preventDefault();
@@ -85,7 +90,6 @@ export function MeetingsPage() {
           close();
           toast(t("meetings.renamed"), "success");
         },
-        onError: failed,
       },
     );
   };
@@ -96,7 +100,6 @@ export function MeetingsPage() {
         close();
         toast(t("meetings.deleted"), "success");
       },
-      onError: failed,
     });
   };
 
@@ -122,6 +125,7 @@ export function MeetingsPage() {
         />
         <input
           type="search"
+          maxLength={SEARCH_MAX_LENGTH}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           aria-label={t("meetings.search")}
@@ -139,7 +143,7 @@ export function MeetingsPage() {
         </div>
       )}
 
-      {query.isError && (
+      {query.isError && !query.data && (
         <EmptyState
           title={t("meetings.loadError")}
           description={query.error instanceof ApiError ? query.error.userMessage : undefined}
@@ -151,14 +155,7 @@ export function MeetingsPage() {
         <EmptyState
           title={t("meetings.empty.title")}
           description={t("meetings.empty.body")}
-          action={
-            <div className="flex flex-col items-center gap-3">
-              <RecordButton label={t("nav.record")} onClick={() => void navigate("/record")} />
-              <Link to="/upload" className="text-sm font-medium text-primary hover:underline">
-                {t("meetings.uploadFile")}
-              </Link>
-            </div>
-          }
+          action={<RecordButton label={t("nav.record")} onClick={() => void navigate("/record")} />}
         />
       )}
       {showEmpty && search && (
@@ -174,12 +171,13 @@ export function MeetingsPage() {
           <h2 className="text-sm font-semibold tracking-wide text-muted uppercase">
             {t(`meetings.groups.${group}`)}
           </h2>
-          <ul className="space-y-3">
+          {/* content-visibility skips layout and paint of off-screen cards, so 200+ stay cheap.
+              It clips to the <li>, so the <li> carries padding for the card shadow and hover lift. */}
+          <ul className="-m-2">
             {groupItems.map((m, i) => (
-              // content-visibility skips layout and paint of off-screen cards, so 200+ stay cheap.
               <li
                 key={m.id}
-                className="[contain-intrinsic-size:auto_6.5rem] [content-visibility:auto]"
+                className="p-2 [contain-intrinsic-size:auto_7.5rem] [content-visibility:auto]"
               >
                 <Reveal index={Math.min(i, STAGGER_LIMIT)}>
                   <MeetingCard meeting={m} onOpenMenu={openMenu} />
@@ -192,6 +190,11 @@ export function MeetingsPage() {
 
       {hasNextPage && <div ref={sentinel} aria-hidden className="h-px" />}
       {isFetchingNextPage && <Skeleton className="h-24 rounded-card" />}
+      {isFetchNextPageError && (
+        <Button variant="ghost" className="w-full" onClick={() => void fetchNextPage()}>
+          {t("meetings.loadMore")}
+        </Button>
+      )}
 
       <Sheet open={mode === "menu"} onClose={close} title={target?.title ?? ""}>
         <div className="flex flex-col gap-2 pb-3">
@@ -199,6 +202,7 @@ export function MeetingsPage() {
             variant="ghost"
             className="justify-start"
             onClick={() => {
+              rename.reset();
               setTitle(target?.title ?? "");
               setMode("rename");
             }}
@@ -206,7 +210,14 @@ export function MeetingsPage() {
             <Pencil className="size-4" aria-hidden />
             {t("meetings.rename")}
           </Button>
-          <Button variant="ghost" className="justify-start" onClick={() => setMode("delete")}>
+          <Button
+            variant="ghost"
+            className="justify-start"
+            onClick={() => {
+              remove.reset();
+              setMode("delete");
+            }}
+          >
             <Trash2 className="size-4" aria-hidden />
             {t("meetings.delete")}
           </Button>
@@ -223,6 +234,11 @@ export function MeetingsPage() {
             autoFocus
             required
           />
+          {renameError && (
+            <p role="alert" className="text-sm text-danger">
+              {renameError}
+            </p>
+          )}
           <Button type="submit" loading={rename.isPending} disabled={!title.trim()}>
             {t("meetings.save")}
           </Button>
@@ -235,6 +251,11 @@ export function MeetingsPage() {
         title={t("meetings.deleteTitle")}
         description={t("meetings.deleteBody", { title: target?.title ?? "" })}
       >
+        {deleteError && (
+          <p role="alert" className="pb-3 text-sm text-danger">
+            {deleteError}
+          </p>
+        )}
         <div className="flex justify-end gap-2 pb-3">
           <Button variant="ghost" onClick={close}>
             {t("meetings.cancel")}

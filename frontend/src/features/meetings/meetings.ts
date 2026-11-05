@@ -1,5 +1,6 @@
 import {
   type InfiniteData,
+  keepPreviousData,
   type Query,
   useInfiniteQuery,
   useMutation,
@@ -67,6 +68,8 @@ export function useMeetings(search: string) {
       return api<MeetingPage>(`/meetings?${params}`);
     },
     getNextPageParam: (last) => last.next_cursor,
+    // Keep the old list on screen while a new search term loads (no skeleton flash).
+    placeholderData: keepPreviousData,
     refetchInterval: pollInterval,
   });
 }
@@ -80,7 +83,8 @@ export function useRenameMeeting() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: MEETINGS_KEY }),
+    // Not returned: the dialog should not wait for the list refetch.
+    onSuccess: () => void qc.invalidateQueries({ queryKey: MEETINGS_KEY }),
   });
 }
 
@@ -88,6 +92,6 @@ export function useDeleteMeeting() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api<void>(`/meetings/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: MEETINGS_KEY }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: MEETINGS_KEY }),
   });
 }

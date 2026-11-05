@@ -72,6 +72,7 @@
     },
     "noResults": { "title": "Keine Treffer", "body": "Kein Meeting-Titel enthält „{{query}}“." },
     "loadError": "Meetings konnten nicht geladen werden",
+    "loadMore": "Mehr laden",
     "rename": "Umbenennen",
     "titleLabel": "Titel",
     "save": "Speichern",

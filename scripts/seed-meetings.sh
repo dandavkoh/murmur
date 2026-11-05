@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Create N empty test meetings for the dev user (AUTH_MODE=dev) to exercise the meeting list.
 #
-#   MURMUR_URL=http://localhost:8001 scripts/seed-meetings.sh [count] [user] [password]
+#   MURMUR_URL=http://localhost:8001 [MURMUR_PASSWORD=alice] scripts/seed-meetings.sh [count] [user]
 #
-# Meetings stay in status "recording" (no audio). Needs: curl, jq.
+# Dev only: the default user/password are the AUTH_MODE=dev test account. The password comes from
+# the environment, never from an argument (it would show up in `ps` and shell history).
+# Meetings are created without audio. Needs: curl, jq.
 set -euo pipefail
 
 count="${1:-220}"
 user="${2:-alice}"
-pass="${3:-alice}"
+pass="${MURMUR_PASSWORD:-alice}"
 base="${MURMUR_URL:-http://localhost:8000}/api"
 jar="$(mktemp)"
 trap 'rm -f "$jar"' EXIT

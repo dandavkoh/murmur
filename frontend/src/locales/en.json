@@ -72,6 +72,7 @@
     },
     "noResults": { "title": "No matches", "body": "No meeting title contains “{{query}}”." },
     "loadError": "Meetings could not be loaded",
+    "loadMore": "Load more",
     "rename": "Rename",
     "titleLabel": "Title",
     "save": "Save",

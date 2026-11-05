@@ -15,15 +15,7 @@ export function MeetingCard({ meeting, onOpenMenu }: MeetingCardProps) {
   const { t } = useTranslation();
   const processing = isProcessing(meeting);
   return (
-    // Long-press on touch devices fires `contextmenu`; it opens the same menu as the button.
-    <Card
-      interactive
-      className="relative p-0"
-      onContextMenu={(e) => {
-        e.preventDefault();
-        onOpenMenu(meeting);
-      }}
-    >
+    <Card interactive className="relative p-0">
       <Link
         to={`/m/${meeting.id}`}
         className="flex min-h-11 flex-col gap-2 rounded-card p-4 pr-16 focus-visible:outline-2"
@@ -46,7 +38,7 @@ export function MeetingCard({ meeting, onOpenMenu }: MeetingCardProps) {
             className="h-1 overflow-hidden rounded-full bg-border"
           >
             <span
-              className="block h-full origin-left rounded-full bg-aurora transition-transform duration-500"
+              className="block h-full origin-left rounded-full bg-aurora transition-transform duration-500 motion-reduce:transition-none"
               style={{ transform: `scaleX(${Math.min(1, Math.max(0.03, meeting.progress))})` }}
             />
           </span>

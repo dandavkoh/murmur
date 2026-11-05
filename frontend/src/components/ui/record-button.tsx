@@ -6,20 +6,28 @@ type RecordButtonProps = Omit<HTMLMotionProps<"button">, "children"> & {
   /** Accessible name, e.g. "Start recording" / "Stop recording". */
   label: string;
   recording?: boolean;
+  /** "xl" is the hero size of the recorder page. */
+  size?: "md" | "xl";
 };
 
 /** The brand centrepiece: aurora disc with a pulsing aura while recording. */
-export function RecordButton({ label, recording = false, className, ...rest }: RecordButtonProps) {
+export function RecordButton({
+  label,
+  recording = false,
+  size = "md",
+  className,
+  ...rest
+}: RecordButtonProps) {
   return (
     <motion.button
       type="button"
       aria-label={label}
-      aria-pressed={recording}
       whileTap={{ scale: 0.94 }}
       whileHover={{ scale: 1.04 }}
       transition={{ duration: 0.15 }}
       className={cx(
-        "relative grid size-18 place-items-center rounded-full bg-aurora text-on-primary",
+        "relative grid place-items-center rounded-full bg-aurora text-on-primary",
+        size === "xl" ? "size-36" : "size-18",
         recording ? "shadow-glow-warm" : "shadow-glow-accent",
         className,
       )}
@@ -38,9 +46,12 @@ export function RecordButton({ label, recording = false, className, ...rest }: R
         </>
       )}
       {recording ? (
-        <Square className="relative size-6 fill-current" aria-hidden />
+        <Square
+          className={cx("relative fill-current", size === "xl" ? "size-10" : "size-6")}
+          aria-hidden
+        />
       ) : (
-        <Mic className="relative size-7" aria-hidden />
+        <Mic className={cx("relative", size === "xl" ? "size-14" : "size-7")} aria-hidden />
       )}
     </motion.button>
   );

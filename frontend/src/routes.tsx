@@ -5,6 +5,7 @@ import { ME_KEY } from "./features/auth/auth";
 import { LoginPage } from "./features/auth/login-page";
 import { RequireAuth } from "./features/auth/require-auth";
 import { MeetingsPage } from "./features/meetings/meetings-page";
+import { RecordPage } from "./features/recorder/record-page";
 import { SettingsPage } from "./features/settings/settings-page";
 import { setUnauthorizedHandler } from "./lib/api";
 import { queryClient } from "./lib/query-client";
@@ -19,7 +20,7 @@ export const router = createBrowserRouter([
         element: <Shell />,
         children: [
           { path: "/", element: <MeetingsPage /> },
-          { path: "/record", element: <StubPage titleKey="pages.record" /> },
+          { path: "/record", element: <RecordPage /> },
           { path: "/upload", element: <StubPage titleKey="pages.upload" /> },
           { path: "/m/:id", element: <StubPage titleKey="pages.meeting" /> },
           { path: "/settings", element: <SettingsPage /> },

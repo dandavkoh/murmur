@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { LayoutList, Mic, Settings, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router";
+import { RecorderGuard } from "../features/recorder/recorder-guard";
 import { api } from "../lib/api";
 import type { components } from "../lib/api-types";
 import { AppBar } from "./ui/app-bar";
@@ -46,6 +47,7 @@ export function Shell() {
         <ApiStatus />
       </main>
       <BottomNav items={items} ariaLabel={t("nav.label")} />
+      <RecorderGuard />
     </div>
   );
 }

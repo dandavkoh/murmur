@@ -136,32 +136,46 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## frontend05 – Aufnahme (Recorder)
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Verlustfreie Aufnahme über Stunden, das Herzstück der App.
 
-- [ ] `features/recorder/`:
+- [x] `features/recorder/`:
   - `MediaRecorder` mit MIME-Auswahl (`audio/webm;codecs=opus` → `audio/mp4` Fallback), `timeslice` 3 s, `echoCancellation`/`noiseSuppression` aus (bessere Diarisierung) – im Spike prüfen
-- [ ] **Chunk-Queue in IndexedDB** (`idb-keyval`): `(meetingId, part, seq) → Blob`.
+- [x] **Chunk-Queue in IndexedDB** (`idb-keyval`): `(meetingId, part, seq) → Blob`.
   - Uploader mit Retry/Backoff, Online/Offline-Erkennung, 409-Handling (`next_seq`).
   - Löschen erst nach Server-Bestätigung.
-- [ ] Wake Lock (bei `visibilitychange` neu anfordern), `beforeunload`-Warnung, `navigator.storage.persist()`
-- [ ] **Wiederaufnahme:** Beim App-Start offene Aufnahmen in IndexedDB finden → Rest hochladen → Dialog „Aufnahme fortsetzen (neuer Abschnitt)“ oder „Beenden & verarbeiten“
-- [ ] UI:
+- [x] Wake Lock (bei `visibilitychange` neu anfordern), `beforeunload`-Warnung, `navigator.storage.persist()`
+- [x] **Wiederaufnahme:** Beim App-Start offene Aufnahmen in IndexedDB finden → Rest hochladen → Dialog „Aufnahme fortsetzen (neuer Abschnitt)“ oder „Beenden & verarbeiten“
+- [x] UI:
   - riesiger Record-Button mit pulsierender Aura
   - audio-reaktive Wellenform/Blob (Web Audio `AnalyserNode` + Canvas)
   - Timer, Pause/Fortsetzen
   - Upload-Status („alles gesichert“ / „3 Abschnitte ausstehend“)
   - Titel optional während der Aufnahme
-- [ ] Live-Transkript-Ticker per SSE (ein-/ausklappbar), Hinweis bei `degraded`
-- [ ] iOS-Hinweis: „Display anlassen – iOS pausiert Aufnahmen im Hintergrund“
-- [ ] Stopp → `finish` → Navigation zum Meeting-Detail
-- [ ] Vitest: Uploader-Logik (Reihenfolge, Retry, 409, Offline) mit Fake-`fetch`
+- [x] Live-Transkript-Ticker per SSE (ein-/ausklappbar), Hinweis bei `degraded`
+- [x] iOS-Hinweis: „Display anlassen – iOS pausiert Aufnahmen im Hintergrund“
+- [x] Stopp → `finish` → Navigation zum Meeting-Detail
+- [x] Vitest: Uploader-Logik (Reihenfolge, Retry, 409, Offline) mit Fake-`fetch`
 
 **Akzeptanz:**
 - 10-Minuten-Aufnahme mit zwischenzeitlich deaktiviertem WLAN kommt vollständig an (serverseitige Dauer ≈ Aufnahmedauer).
 - Ein Reload mitten in der Aufnahme verliert maximal den laufenden 3-s-Chunk.
 
-**Notizen:** –
+**Notizen:**
+- Neu: `features/recorder/` mit `chunk-store.ts` (IndexedDB), `uploader.ts` (reines TS, kein React), `recorder-controller.ts` (MediaRecorder, Session, Finish), `media.ts` (MIME, Mikrofon, Wake Lock), `record-page.tsx`, `waveform.tsx`, `live-transcript.tsx`, `resume-dialog.tsx`, `recorder-guard.tsx` (im Shell: init, `beforeunload`, Dialog), dazu `lib/sse.ts`. `RecordButton` hat eine neue Größe `xl`. Neue Dependency: `idb-keyval` (steht schon im Stack).
+- Chunks liegen unter `["chunk", meetingId, part, seq]` als `ArrayBuffer` (nicht als Blob: Safari verliert Blobs in IndexedDB), die Session unter `["session", meetingId]` (`title`, `mime`, `part`, `chunks`, `elapsedMs`, `phase`). Der Session-Eintrag wird vor dem ersten aufgenommenen Byte geschrieben.
+- Uploader: strikt ein Request zur Zeit in (part, seq)-Reihenfolge, Löschen erst nach `200`. Retry mit Backoff 1 s → 30 s (ohne Jitter) bei Netzfehler, 5xx, 408, 429. Offline wartet er auf das `online`-Event, probiert aber nach 10 s trotzdem, weil `navigator.onLine` lügen kann. `409 chunk_out_of_order`: Chunks unterhalb `next_seq` hat der Server schon und werden gelöscht. Fehlt dem Server etwas, das lokal nicht mehr da ist (Lücke), oder kommt ein anderer 409-Code, hält die Queue an (`stalled`), **nichts wird gelöscht**. `401` und übrige 4xx halten ebenfalls an, mit den Daten im Speicher; `finalize()` startet neu. 15 Vitest-Tests.
+- Abweichung: Der Aufnahme-Zustand liegt in einem Modul-Singleton (`recorderController`) mit `useSyncExternalStore` statt in einem React-Context. Die Aufnahme muss Routenwechsel und den 401-Redirect überleben und ist so ohne React testbar.
+- Fortsetzen (nach Unterbrechung oder Reload) schreibt in einen **neuen Part**; ist der letzte Part noch leer (`chunks` 0), bleibt sein Index. Das funktioniert ohne Netz und ohne Server-Abfrage. Der Timer zählt über alle Parts weiter.
+- Zusätze zum Plan: Bestätigungsdialog vor „Beenden“ (versehentliches Tippen beendet das Meeting endgültig), Hinweis bei stummgeschaltetem Mikrofon (`track.mute`), „Unterbrochen“-Zustand mit Fortsetzen-Button, wenn der Browser das Mikrofon kappt. „Lokal verwerfen“ gibt es nur bei `rejected`/`gap` und zweistufig. Stoppt jemand in den ersten Sekunden (`no_audio`), wird das leere Meeting gelöscht.
+- Grenzen: Eine Aufnahme **starten** braucht Netz (`POST /meetings`). Schlägt das Schreiben in IndexedDB fehl (Quota), läuft die Aufnahme weiter, die UI zeigt aber eine Warnung. Es gibt keinen Aufnahme-Indikator außerhalb von `/record` (der Nutzer sieht ihn nur dort). Wechselt auf einem Gerät der Nutzer, erscheinen unfertige Aufnahmen des Vorgängers im Dialog (Server antwortet 404 → „Lokal verwerfen“).
+- Server-Dauer: `meeting.duration_s` bleibt `null`, bis der Worker normalisiert hat (MediaRecorder-WebM hat keine Dauer im Header, `ffprobe` liefert `N/A`; bekannte Entscheidung aus backend05). Geprüft wurde deshalb durch Dekodieren der Dateien auf dem Server.
+- Im Browser geprüft (Edge/Chromium, `--use-fake-device-for-media-stream`, gesteuert per `playwright-core` aus dem Scratchpad, Backend mit `AUTH_MODE=dev`, 375–390 px): Aufnahme starten → 8 s → Netz aus (`setOffline`, 8 s: 3 Chunks in IndexedDB, Badge „Offline“) → Netz an (Queue leert sich in < 7 s) → Chunk-Uploads blockiert (3 Chunks ausstehend) → Reload → Wiederaufnahme-Dialog („3 Abschnitte werden noch hochgeladen“) → „Fortsetzen“ als Part 1 → 9 s → Beenden. Ergebnis auf dem Server: Part 0 = 30,42 s (10 Chunks), Part 1 = 8,64 s (3 Chunks), zusammen 39,1 s bei erwarteten 37,8–40,8 s; IndexedDB danach leer, Meeting `queued`. Der Reload verlor damit weniger als einen 3-s-Chunk.
+- **Nicht** geprüft: echtes iPhone und Android (Wake Lock, Sperrbildschirm, `track.mute`/`ended`, Safari-MP4), Light/Dark und Desktop-Breiten, Reduced Motion nur per Code, die Live-Transkript-Anzeige gegen echte WLK-Daten (der Test-Server hatte kein WLK; der Dienst meldete keinen Text, die Anzeige blieb bei „Warte auf Sprache …“).
+- Code-Review (silent-failure-hunter, react-reviewer) eingearbeitet: Chunk-Schreibzugriffe laufen seriell und die `seq` wird erst nach erfolgreichem Schreiben vergeben; scheitert IndexedDB dreimal, stoppt die Aufnahme (Zustand „unterbrochen“, Warnung), statt ein Loch im Part zu hinterlassen. Beim Fortsetzen prüft der Client zusätzlich, ob das Meeting noch offen ist und ob der Part auf dem Server schon Daten hat (sonst würde der Server „bekannte“ Chunks mit `200` verwerfen). Jeder Upload-Request hat ein 60-s-Timeout (eine hängende Verbindung blockiert die Queue nicht), `finish` 30 s. Ein Chunk, der nicht aus IndexedDB gelesen werden kann, hält die Queue an, statt übersprungen zu werden. „Lokal verwerfen“ ruft danach `finish` auf, damit bereits hochgeladenes Audio verarbeitet wird. Live-Transkript: Der Fehlerzustand des SSE-Streams wird angezeigt, es scrollt nur die Box, nicht die Seite. Dialoge: kein hängendes `busy`, die Verwerfen-Bestätigung gilt nur für die eigene Aufnahme.
+- Offen aus dem Review (nicht umgesetzt): (1) Chunks ohne Session-Eintrag (Absturz zwischen Chunk und Session) werden nicht gefunden, es werden nur Sessions gescannt. (2) Zwei Tabs mit derselben Aufnahme würden sich Chunk-Schlüssel überschreiben; es gibt keine Tab-Sperre. (3) Der Timer rendert die Seite viermal pro Sekunde neu. (4) Hover-/Tap-Skalierung des Record-Buttons ignoriert `prefers-reduced-motion`.
+- Biome meldet weiterhin nur die 5 bekannten `!important`-Warnungen.
+
 
 ---
 

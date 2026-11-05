@@ -65,12 +65,19 @@
     "uploadFile": "Datei hochladen",
     "progress": "Verarbeitungsfortschritt",
     "actionsFor": "Aktionen für {{title}}",
-    "groups": { "today": "Heute", "week": "Diese Woche", "older": "Älter" },
+    "groups": {
+      "today": "Heute",
+      "week": "Diese Woche",
+      "older": "Älter"
+    },
     "empty": {
       "title": "Noch keine Meetings",
       "body": "Nimm ein Meeting auf oder lade eine Audiodatei hoch, um loszulegen."
     },
-    "noResults": { "title": "Keine Treffer", "body": "Kein Meeting-Titel enthält „{{query}}“." },
+    "noResults": {
+      "title": "Keine Treffer",
+      "body": "Kein Meeting-Titel enthält „{{query}}“."
+    },
     "loadError": "Meetings konnten nicht geladen werden",
     "loadMore": "Mehr laden",
     "rename": "Umbenennen",
@@ -82,6 +89,71 @@
     "deleteBody": "„{{title}}“ wird samt Aufnahme und Protokoll endgültig entfernt.",
     "renamed": "Meeting umbenannt.",
     "deleted": "Meeting gelöscht."
+  },
+  "recorder": {
+    "tapToStart": "Zum Starten tippen",
+    "start": "Aufnahme starten",
+    "stop": "Aufnahme beenden",
+    "pause": "Pause",
+    "resume": "Fortsetzen",
+    "starting": "Starte …",
+    "recording": "Aufnahme läuft",
+    "paused": "Pausiert",
+    "finishing": "Lade die letzten Teile hoch …",
+    "elapsed": "Aufnahmedauer",
+    "titleLabel": "Titel (optional)",
+    "titleHint": "Ohne Titel wird das Meeting nach dem Datum benannt.",
+    "titlePlaceholder": "Wochenmeeting",
+    "retry": "Erneut versuchen",
+    "micMuted": "Das System hat das Mikrofon stummgeschaltet. Läuft ein Anruf oder ist der Bildschirm gesperrt?",
+    "iosHint": "Display anlassen: iOS pausiert Aufnahmen im Hintergrund.",
+    "upload": {
+      "saved": "Alles gesichert",
+      "pending_one": "{{count}} Abschnitt wartet auf den Upload",
+      "pending_other": "{{count}} Abschnitte warten auf den Upload",
+      "offline": "Offline: alles ist sicher auf diesem Gerät",
+      "retrying": "Verbindungsproblem: neuer Versuch, nichts geht verloren"
+    },
+    "stalled": {
+      "auth": "Sitzung abgelaufen. Melde dich neu an, um den Upload abzuschließen; nichts geht verloren.",
+      "rejected": "Der Server nimmt diese Aufnahme nicht an.",
+      "gap": "Dem Server fehlen Teile dieser Aufnahme."
+    },
+    "stopConfirm": {
+      "title": "Aufnahme beenden?",
+      "body": "Die Aufnahme wird hochgeladen und das Protokoll erstellt.",
+      "confirm": "Beenden und verarbeiten",
+      "cancel": "Weiter aufnehmen"
+    },
+    "interrupted": {
+      "title": "Aufnahme unterbrochen",
+      "body": "Das Mikrofon wurde getrennt, zum Beispiel durch Sperren des Bildschirms. Alles bisher Aufgenommene ist gesichert.",
+      "continue": "Fortsetzen (neuer Abschnitt)",
+      "finish": "Beenden und verarbeiten"
+    },
+    "live": {
+      "title": "Live-Transkript",
+      "empty": "Warte auf Sprache …",
+      "degraded": "Die Live-Vorschau ist nicht verfügbar. Deine Aufnahme ist nicht betroffen."
+    },
+    "errors": {
+      "permission": "Der Mikrofonzugriff ist blockiert. Erlaube ihn in den Browsereinstellungen und versuche es erneut.",
+      "noDevice": "Es wurde kein Mikrofon gefunden.",
+      "unsupported": "Dieser Browser kann kein Audio aufnehmen.",
+      "network": "Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
+      "storage": "Dieses Gerät kann die Aufnahme nicht sicher speichern. Beende die Aufnahme, um das Vorhandene hochzuladen.",
+      "finish": "Die Aufnahme konnte nicht abgeschlossen werden. Alles ist weiterhin auf diesem Gerät gesichert."
+    },
+    "resumeDialog": {
+      "title": "Unfertige Aufnahme",
+      "body": "„{{title}}“ wurde nicht abgeschlossen ({{duration}} aufgenommen).",
+      "pending_one": "{{count}} Abschnitt wird noch hochgeladen …",
+      "pending_other": "{{count}} Abschnitte werden noch hochgeladen …",
+      "continue": "Aufnahme fortsetzen (neuer Abschnitt)",
+      "finish": "Beenden und verarbeiten",
+      "discard": "Lokale Aufnahme verwerfen",
+      "discardConfirm": "Wirklich verwerfen?"
+    }
   },
   "uiDemo": {
     "title": "Design-System",

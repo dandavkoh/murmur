@@ -65,12 +65,19 @@
     "uploadFile": "Upload file",
     "progress": "Processing progress",
     "actionsFor": "Actions for {{title}}",
-    "groups": { "today": "Today", "week": "This week", "older": "Older" },
+    "groups": {
+      "today": "Today",
+      "week": "This week",
+      "older": "Older"
+    },
     "empty": {
       "title": "No meetings yet",
       "body": "Record a meeting or upload an audio file to get started."
     },
-    "noResults": { "title": "No matches", "body": "No meeting title contains “{{query}}”." },
+    "noResults": {
+      "title": "No matches",
+      "body": "No meeting title contains “{{query}}”."
+    },
     "loadError": "Meetings could not be loaded",
     "loadMore": "Load more",
     "rename": "Rename",
@@ -82,6 +89,71 @@
     "deleteBody": "“{{title}}” with its recording and minutes will be removed for good.",
     "renamed": "Meeting renamed.",
     "deleted": "Meeting deleted."
+  },
+  "recorder": {
+    "tapToStart": "Tap to start",
+    "start": "Start recording",
+    "stop": "Stop recording",
+    "pause": "Pause",
+    "resume": "Resume",
+    "starting": "Starting…",
+    "recording": "Recording",
+    "paused": "Paused",
+    "finishing": "Uploading the last parts…",
+    "elapsed": "Recording time",
+    "titleLabel": "Title (optional)",
+    "titleHint": "Without a title, the meeting is named by date.",
+    "titlePlaceholder": "Weekly sync",
+    "retry": "Try again",
+    "micMuted": "The system has muted the microphone. Check for a call or a locked screen.",
+    "iosHint": "Keep the screen on: iOS pauses recordings in the background.",
+    "upload": {
+      "saved": "Everything is safe",
+      "pending_one": "{{count}} part waiting to upload",
+      "pending_other": "{{count}} parts waiting to upload",
+      "offline": "Offline: everything is safe on this device",
+      "retrying": "Connection problem: retrying, nothing is lost"
+    },
+    "stalled": {
+      "auth": "Session expired. Sign in again to finish uploading; nothing is lost.",
+      "rejected": "The server does not accept this recording.",
+      "gap": "The server is missing parts of this recording."
+    },
+    "stopConfirm": {
+      "title": "Stop recording?",
+      "body": "The recording is uploaded and the minutes are created.",
+      "confirm": "Stop and process",
+      "cancel": "Keep recording"
+    },
+    "interrupted": {
+      "title": "Recording interrupted",
+      "body": "The microphone was cut off, for example by locking the screen. Everything recorded so far is saved.",
+      "continue": "Continue (new section)",
+      "finish": "Finish and process"
+    },
+    "live": {
+      "title": "Live transcript",
+      "empty": "Waiting for speech…",
+      "degraded": "The live preview is unavailable. Your recording is not affected."
+    },
+    "errors": {
+      "permission": "Microphone access is blocked. Allow it in your browser settings and try again.",
+      "noDevice": "No microphone was found.",
+      "unsupported": "This browser cannot record audio.",
+      "network": "The server cannot be reached. Check your connection and try again.",
+      "storage": "This device cannot store the recording safely. Stop the recording to upload what exists.",
+      "finish": "The recording could not be finished. Everything is still saved on this device."
+    },
+    "resumeDialog": {
+      "title": "Unfinished recording",
+      "body": "“{{title}}” was not finished ({{duration}} recorded).",
+      "pending_one": "{{count}} part is still being uploaded…",
+      "pending_other": "{{count}} parts are still being uploaded…",
+      "continue": "Continue recording (new section)",
+      "finish": "Finish and process",
+      "discard": "Discard local recording",
+      "discardConfirm": "Really discard?"
+    }
   },
   "uiDemo": {
     "title": "Design system",

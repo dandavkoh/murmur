@@ -1,19 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { RouterProvider } from "react-router";
 import { ToastProvider } from "./components/ui/toast";
-import { ApiError } from "./lib/api";
+import { queryClient } from "./lib/query-client";
 import { router } from "./routes";
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // Client errors (auth, validation, 404) won't fix themselves on retry.
-      retry: (count, error) =>
-        !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 2,
-    },
-  },
-});
 
 export function App() {
   return (

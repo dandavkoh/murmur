@@ -1,7 +1,8 @@
-import { type InputHTMLAttributes, useId } from "react";
+import { type ComponentProps, useId } from "react";
 import { cx } from "../../lib/cx";
 
-type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "children"> & {
+// ComponentProps includes `ref` (React 19: ref is a plain prop and reaches the <input> via ...rest).
+type InputProps = Omit<ComponentProps<"input">, "children"> & {
   /** Always visible: every input needs a real label. */
   label: string;
   hint?: string;

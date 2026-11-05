@@ -41,6 +41,14 @@ describe("api", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
+  it("treats a code-less 5xx (proxy without backend) as unreachable", async () => {
+    reply(502);
+    await expect(api("/x")).rejects.toBeInstanceOf(NetworkError);
+    reply(503, { detail: { code: "directory_unavailable", message: "x" } });
+    const err = (await api("/x").catch((e: unknown) => e)) as ApiError;
+    expect(err.code).toBe("directory_unavailable");
+  });
+
   it("throws NetworkError when fetch fails", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("down"));
     await expect(api("/x")).rejects.toBeInstanceOf(NetworkError);

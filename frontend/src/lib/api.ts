@@ -41,6 +41,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const body = await res.json().catch(() => null);
   const detail = body?.detail;
+  // The backend always sends detail.code. A code-less 5xx comes from a proxy in front of a dead backend.
+  if (res.status >= 500 && typeof detail?.code !== "string") throw new NetworkError();
   const err = new ApiError(
     res.status,
     typeof detail?.code === "string" ? detail.code : "unknown",

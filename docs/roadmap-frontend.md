@@ -79,16 +79,27 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## frontend03 – Login & Session
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Anmeldung mit dem Windows-Konto.
 
-- [ ] Login-Screen: Logo/Wortmarke animiert, Felder „Benutzername“ (ohne Domäne, `MANNER\` wird toleriert und abgeschnitten) + „Passwort“, Fehlerzustände (falsch, gesperrt, Server nicht erreichbar)
-- [ ] `useMe()`-Query, Route-Guard, Logout im Settings-Screen
-- [ ] Autofill-freundlich (`autocomplete="username"`/`"current-password"`)
+- [x] Login-Screen: Logo/Wortmarke animiert, Felder „Benutzername“ (ohne Domäne, `MANNER\` wird toleriert und abgeschnitten) + „Passwort“, Fehlerzustände (falsch, gesperrt, Server nicht erreichbar)
+- [x] `useMe()`-Query, Route-Guard, Logout im Settings-Screen
+- [x] Autofill-freundlich (`autocomplete="username"`/`"current-password"`)
 
 **Akzeptanz:** Login/Logout per Dev-User; Reload bleibt eingeloggt; abgelaufene Session führt sauber zum Login.
 
-**Notizen:** –
+**Notizen:**
+- Neu: `features/auth/` (`auth.ts` mit `useMe`/`useLogin`/`useLogout` und `normalizeUsername`, `login-page.tsx`, `require-auth.tsx`) und `features/settings/settings-page.tsx` (Konto + Abmelden). Der `QueryClient` liegt jetzt in `lib/query-client.ts`, damit der 401-Handler in `routes.tsx` den Cache leeren kann.
+- Login-Screen nur aus frontend02-Bausteinen: `AuroraBackground`, animierte `WaveMark`, Wortmarke (Fade + 12 px Slide), `Card` (aurora), `Input`, `Button` mit Loading, `Reveal`. Bei Fehlern wird das Passwort geleert und fokussiert; Serverseitiges (gesperrt, Anmeldedienst, Netz) hat Warn-, Falscheingaben Fehlerton.
+- `normalizeUsername` schneidet alles bis zum letzten `\` ab (also auch `manner\`); UPN-Form (`user@domain`) wird nicht umgeschrieben, das Backend entscheidet.
+- Guard `RequireAuth` umschließt die Shell: 401 → `/login`; andere Fehler (Server weg) zeigen einen Hinweis mit „Erneut versuchen“ statt Login.
+- Abgelaufene Session: Jeder 401 außerhalb von `/auth/login` leert den Cache und führt zu `/login`. Der Hinweis „Sitzung abgelaufen“ erscheint nur, wenn vorher jemand angemeldet war, nicht bei einem normalen Erstbesuch.
+- Gefunden beim Browsertest: Bei totem Backend antwortet der Proxy mit einem 5xx ohne `detail.code`. `api.ts` macht daraus jetzt einen `NetworkError` („Server nicht erreichbar“), sonst erschien „Etwas ist schiefgelaufen“. 5xx mit Code (z. B. `directory_unavailable`) bleibt unverändert.
+- Neue Fehlertexte `errors.too_many_attempts` und `errors.directory_unavailable`, `network` und `invalid_credentials` freundlicher formuliert (en + de).
+- Im Browser geprüft (Dev-User alice, `AUTH_MODE=dev`): Redirect `/` → `/login`, falsches Passwort, Login mit `MANNER\alice`, Reload auf `/settings` bleibt angemeldet, Logout, abgelaufene Session (Cookie serverseitig entfernt, dann API-Aufruf), Server aus. Sperre (429) per Backend-Aufruf und Komponententest, nicht per Klick in der UI.
+- Port 8000 war lokal belegt (fremder Prozess); Backend lief auf 8001, Frontend mit `VITE_API_TARGET=http://localhost:8001`. `.claude/launch.json` (nicht committet) hat dafür jetzt den Eintrag `backend-dev-auth`.
+- Kein `@testing-library/user-event` installiert; die Komponententests nutzen `fireEvent` statt einer neuen Dependency.
+- Offen für später: Eine abgelaufene Session wird erst beim nächsten API-Aufruf bemerkt (heute nur `/auth/me`, `staleTime` 5 min); ab frontend04 laufen ohnehin laufend Queries.
 
 ---
 

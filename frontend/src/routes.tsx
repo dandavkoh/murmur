@@ -1,35 +1,50 @@
 import { createBrowserRouter } from "react-router";
 import { Shell } from "./components/shell";
 import { StubPage } from "./components/stub-page";
+import { ME_KEY } from "./features/auth/auth";
+import { LoginPage } from "./features/auth/login-page";
+import { RequireAuth } from "./features/auth/require-auth";
+import { SettingsPage } from "./features/settings/settings-page";
 import { setUnauthorizedHandler } from "./lib/api";
+import { queryClient } from "./lib/query-client";
 
-// Each route is a stub until its feature phase (frontend03+) replaces it.
+// Each route is a stub until its feature phase (frontend04+) replaces it.
 export const router = createBrowserRouter([
-  { path: "/login", element: <StubPage titleKey="pages.login" /> },
+  { path: "/login", element: <LoginPage /> },
   {
-    element: <Shell />,
+    element: <RequireAuth />,
     children: [
-      { path: "/", element: <StubPage titleKey="pages.home" /> },
-      { path: "/record", element: <StubPage titleKey="pages.record" /> },
-      { path: "/upload", element: <StubPage titleKey="pages.upload" /> },
-      { path: "/m/:id", element: <StubPage titleKey="pages.meeting" /> },
-      { path: "/settings", element: <StubPage titleKey="pages.settings" /> },
-      // Dev-only component gallery; the branch is dead code in production builds.
-      ...(import.meta.env.DEV
-        ? [
-            {
-              path: "/_ui",
-              lazy: async () => ({
-                Component: (await import("./features/ui-demo/ui-demo")).UiDemo,
-              }),
-            },
-          ]
-        : []),
-      { path: "*", element: <StubPage titleKey="pages.notFound" /> },
+      {
+        element: <Shell />,
+        children: [
+          { path: "/", element: <StubPage titleKey="pages.home" /> },
+          { path: "/record", element: <StubPage titleKey="pages.record" /> },
+          { path: "/upload", element: <StubPage titleKey="pages.upload" /> },
+          { path: "/m/:id", element: <StubPage titleKey="pages.meeting" /> },
+          { path: "/settings", element: <SettingsPage /> },
+          // Dev-only component gallery; the branch is dead code in production builds.
+          ...(import.meta.env.DEV
+            ? [
+                {
+                  path: "/_ui",
+                  lazy: async () => ({
+                    Component: (await import("./features/ui-demo/ui-demo")).UiDemo,
+                  }),
+                },
+              ]
+            : []),
+          { path: "*", element: <StubPage titleKey="pages.notFound" /> },
+        ],
+      },
     ],
   },
 ]);
 
+// A 401 on any API call: forget everything and go to /login. The "session expired"
+// hint only shows if we were signed in before (not on a plain first visit).
 setUnauthorizedHandler(() => {
-  if (location.pathname !== "/login") void router.navigate("/login");
+  if (location.pathname === "/login") return;
+  const wasSignedIn = queryClient.getQueryData(ME_KEY) !== undefined;
+  queryClient.clear();
+  void router.navigate("/login", { replace: true, state: wasSignedIn ? { expired: true } : null });
 });

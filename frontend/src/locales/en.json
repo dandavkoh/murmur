@@ -26,11 +26,26 @@
   },
   "errors": {
     "unknown": "Something went wrong.",
-    "network": "The server cannot be reached.",
+    "network": "The server cannot be reached. Please check your connection and try again.",
     "session_invalid": "Your session has expired. Please sign in again.",
-    "invalid_credentials": "Username or password is wrong.",
+    "invalid_credentials": "Username or password is wrong. Please check both and try again.",
+    "too_many_attempts": "Too many failed attempts. Please wait a few minutes and try again.",
+    "directory_unavailable": "The sign-in service is not available right now. Please try again shortly.",
     "meeting_not_found": "Meeting not found.",
     "not_found": "Not found."
+  },
+  "auth": {
+    "title": "Sign in",
+    "username": "Username",
+    "usernameHint": "Your Windows account, without the domain.",
+    "password": "Password",
+    "submit": "Sign in",
+    "unreachableTitle": "Can't reach Murmur",
+    "retry": "Try again"
+  },
+  "settings": {
+    "signedInAs": "Signed in as",
+    "logout": "Sign out"
   },
   "ui": {
     "close": "Close",

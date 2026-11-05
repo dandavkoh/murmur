@@ -26,11 +26,26 @@
   },
   "errors": {
     "unknown": "Etwas ist schiefgelaufen.",
-    "network": "Der Server ist nicht erreichbar.",
+    "network": "Der Server ist nicht erreichbar. Bitte prüfe deine Verbindung und versuche es erneut.",
     "session_invalid": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
-    "invalid_credentials": "Benutzername oder Passwort ist falsch.",
+    "invalid_credentials": "Benutzername oder Passwort ist falsch. Bitte prüfe beides und versuche es erneut.",
+    "too_many_attempts": "Zu viele Fehlversuche. Bitte warte ein paar Minuten und versuche es dann erneut.",
+    "directory_unavailable": "Der Anmeldedienst ist gerade nicht erreichbar. Bitte versuche es gleich noch einmal.",
     "meeting_not_found": "Meeting nicht gefunden.",
     "not_found": "Nicht gefunden."
+  },
+  "auth": {
+    "title": "Anmelden",
+    "username": "Benutzername",
+    "usernameHint": "Dein Windows-Konto, ohne Domäne.",
+    "password": "Passwort",
+    "submit": "Anmelden",
+    "unreachableTitle": "Murmur ist nicht erreichbar",
+    "retry": "Erneut versuchen"
+  },
+  "settings": {
+    "signedInAs": "Angemeldet als",
+    "logout": "Abmelden"
   },
   "ui": {
     "close": "Schließen",

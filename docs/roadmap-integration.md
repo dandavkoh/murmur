@@ -8,18 +8,26 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## integration01 – Full-Stack-Docker & HTTPS
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Der Drei-Befehle-Betrieb funktioniert auf einem frischen Host.
 
-- [ ] Ein Image (`Dockerfile` Root), das Frontend-Build und Backend enthält; `compose.yaml` mit `app` + `caddy`; Profil `asr` (WLK aus `external/WhisperLiveKit`, GPU) getestet oder dokumentiert
-- [ ] Caddy: `tls internal` (Root-CA-Export und Installation auf iOS/Android im README beschrieben) und eigenes Zertifikat via `CADDY_TLS`
-- [ ] `compose.dev.yaml` startet Backend (Reload) + Frontend (HMR) zusammen
-- [ ] `scripts/smoke.sh`: Login (Dev-User) → Upload `sample_speech.wav` → wartet auf `done` → prüft Summary und PDF
-- [ ] README-Abschnitte Quickstart/Docker gegen die Realität geprüft und korrigiert
+- [x] Ein Image (`Dockerfile` Root), das Frontend-Build und Backend enthält; `compose.yaml` mit `app` + `caddy`; Profil `asr` (WLK aus `external/WhisperLiveKit`, GPU) getestet oder dokumentiert
+- [x] Caddy: `tls internal` (Root-CA-Export und Installation auf iOS/Android im README beschrieben) und eigenes Zertifikat via `CADDY_TLS`
+- [x] `compose.dev.yaml` startet Backend (Reload) + Frontend (HMR) zusammen
+- [x] `scripts/smoke.sh`: Login (Dev-User) → Upload `sample_speech.wav` → wartet auf `done` → prüft Summary und PDF
+- [x] README-Abschnitte Quickstart/Docker gegen die Realität geprüft und korrigiert
 
 **Akzeptanz:** Auf einer frischen VM: `git clone --recurse-submodules`, `cp .env.example .env`, `.env` anpassen, `docker compose up --build`. Danach läuft `scripts/smoke.sh` grün, und die App ist per Handy über HTTPS nutzbar.
 
-**Notizen:** –
+**Notizen:**
+- Geprüft wie ein neuer Nutzer (Windows 11, Docker 29.1): frischer Klon von GitHub mit `--recurse-submodules` in ein Temp-Verzeichnis, `cp .env.example .env`, nur `PUBLIC_HOST`, `SESSION_SECRET` und die Anmeldung gesetzt, `docker compose up --build`. Beide Container starten, `app` healthy, läuft als uid 10001; PWA unter `https://<PUBLIC_HOST>/`, `http://` leitet per 308 um, `/api/health?deep=1` meldet db/wlk/llm ok. Root-CA-Export per `docker compose cp` funktioniert, `curl --cacert` vertraut ihr.
+- **Abweichung Anmeldung:** Getestet mit `AUTH_MODE=dev` + `DEV_USERS` statt LDAP, weil das Service-Account-Passwort nicht in die Agent-Session gehört. `PUBLIC_HOST=localhost`, da kein DNS-Eintrag für den Testrechner existiert. Der Handy-Test über HTTPS (inkl. CA-Installation auf iOS/Android) steht noch aus und gehört in die Gerätematrix von integration03.
+- **Abweichung Smoke-Datei:** `scripts/smoke.sh` lädt `tts_meeting.ogg` statt `sample_speech.wav` hoch. Letztere ist ein 3-s-Testton ohne Sprache (siehe backend04/05), das echte WLK liefert dafür 0 Segmente, und das Meeting endet korrekt als „keine Sprache erkannt“. Mit `tts_meeting.ogg` gegen echtes WLK + LLM: grün in ~1,5 min (Summary + PDF geprüft, Test-Meeting wird gelöscht). Andere Datei per `SMOKE_FILE`/`SMOKE_MIME`.
+- Eigenes Zertifikat geprüft: selbst erzeugtes `cert.pem`/`key.pem` in `./certs/`, `CADDY_TLS=/certs/cert.pem /certs/key.pem` in `.env` (ohne Anführungszeichen), Caddy liefert es aus. `scripts/backup.sh` gegen den laufenden Stack: Tar mit `murmur.db`, `audio/`, `pdf/`.
+- `compose.dev.yaml` geprüft: Vite (HMR) auf :5173 mit `/api`-Proxy, uvicorn lädt bei Änderungen in `backend/app` neu. Caddy startet dabei mit.
+- Profil `asr` nur dokumentiert, nicht gebaut (Testrechner hat eine GT 1030 mit 2 GB, zu klein für `medium` + Diarisierung). `docker compose --profile asr config` ist gültig, Port 8000 und `--diarization` passen zum WLK-Submodul.
+- README-Korrekturen: Hinweis „PWA folgt mit den Frontend-Phasen“ entfernt, Pflichtwerte und `SESSION_SECRET`-Erzeugung ergänzt, DNS/Ports-Voraussetzung, Windows-Klon braucht `core.longpaths` (verschachteltes Untermodul in WhisperLiveKit), Root-CA-Installation für iOS/Android/Desktop, `asr`: `WLK_BASE_URL` vor dem Start setzen und NVIDIA Container Toolkit, Smoke-Test, Caddy läuft auch im Dev-Override, Skriptliste.
+- Windows-curl (schannel) braucht `--ssl-no-revoke` bei der eigenen CA, steht im README.
 
 ---
 

@@ -45,32 +45,60 @@ PWA ──Chunks (HTTPS)──► Backend (FastAPI) ──► /data (Audio, SQLi
 
 ## Schnellstart (Docker)
 
-Voraussetzungen: Docker inkl. Compose v2 und Zugriff auf WhisperLiveKit, den LLM-Server und das AD.
+Voraussetzungen: Docker inkl. Compose v2, die Ports 80 und 443 frei, Zugriff auf WhisperLiveKit, den LLM-Server und das AD. `PUBLIC_HOST` muss per DNS auf den Docker-Host zeigen, auch von den Handys aus.
 
 ```bash
 git clone --recurse-submodules <repo-url> murmur && cd murmur
 cp .env.example .env
-nano .env            # mindestens: PUBLIC_HOST, SESSION_SECRET, LDAP_APP_PASSWORD
+nano .env            # Pflicht: PUBLIC_HOST, SESSION_SECRET, LDAP_APP_PASSWORD
 docker compose up --build
 ```
 
-Danach läuft die API unter `https://<PUBLIC_HOST>/api` (Doku: `/docs`, Health: `/api/health?deep=1`). Die PWA selbst folgt mit den Frontend-Phasen; sobald sie im Image steckt, genügt `https://<PUBLIC_HOST>` im Browser, Anmeldung mit dem Windows-Konto und auf dem Handy „Zum Home-Bildschirm hinzufügen“.
+`SESSION_SECRET` erzeugen mit `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Unter Windows bricht der Klon ab („Filename too long“, WhisperLiveKit hat ein tief verschachteltes Untermodul); dann mit `git -c core.longpaths=true clone --recurse-submodules …` klonen.
 
-**Warum HTTPS?** Browser geben das Mikrofon nur über HTTPS frei. Der mitgelieferte Caddy-Proxy erzeugt per Default ein Zertifikat mit eigener CA (`CADDY_TLS=internal`). Damit Smartphones dem Zertifikat vertrauen, die Root-CA einmalig installieren:
+Danach `https://<PUBLIC_HOST>` im Browser öffnen, mit dem Windows-Konto anmelden und auf dem Handy „Zum Home-Bildschirm hinzufügen“. API-Doku: `https://<PUBLIC_HOST>/docs`, Health: `https://<PUBLIC_HOST>/api/health?deep=1`. Aufrufe über `http://` leitet Caddy auf HTTPS um.
+
+**Funktionstest:** `scripts/smoke.sh` meldet sich an, lädt eine kurze Testaufnahme hoch, wartet auf das fertige Protokoll und prüft Zusammenfassung und PDF (Dauer etwa 1–3 Minuten, braucht `curl` und `jq`):
+
+```bash
+SMOKE_USER=<konto> SMOKE_PASSWORD=<passwort> MURMUR_URL=https://<PUBLIC_HOST>   MURMUR_CURL_OPTS="--cacert murmur-root.crt" scripts/smoke.sh
+```
+
+Das Test-Meeting wird am Ende wieder gelöscht. `murmur-root.crt` kommt aus dem nächsten Abschnitt. Unter Windows (Git Bash) zusätzlich `--ssl-no-revoke` in `MURMUR_CURL_OPTS`.
+
+### HTTPS und Root-Zertifikat
+
+Browser geben das Mikrofon nur über HTTPS frei. Der mitgelieferte Caddy-Proxy erzeugt per Default ein Zertifikat mit eigener CA (`CADDY_TLS=internal`). Damit Handys und Browser ihm vertrauen, die Root-CA einmal exportieren und auf jedem Gerät installieren:
 
 ```bash
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./murmur-root.crt
 ```
 
-Die Datei dann auf iOS/Android als vertrauenswürdiges Zertifikat installieren. Alternativ ein Firmenzertifikat nutzen: Dateien nach `./certs/` legen und `CADDY_TLS=/certs/cert.pem /certs/key.pem` setzen.
+Die Root-CA (`Caddy Local Authority`, 10 Jahre gültig) liegt im Volume `caddy-data`. Solange das Volume bleibt, bleibt sie gleich. Wird es gelöscht, entsteht eine neue CA, und alle Geräte brauchen die neue Datei.
 
-**WhisperLiveKit selbst mitstarten** (falls kein separater Server, NVIDIA-GPU nötig):
+Die Datei per Mail, AirDrop oder Dateiablage aufs Handy bringen. Dann:
+
+- **iOS / iPadOS:**
+  1. Datei in Mail oder Dateien antippen → „Profil geladen“.
+  2. *Einstellungen → Allgemein → VPN und Geräteverwaltung →* Profil „Caddy Local Authority“ → *Installieren*.
+  3. *Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen →* „Caddy Local Authority“ **aktivieren**. Ohne diesen Schritt bleibt die Warnung.
+- **Android** (Menünamen variieren je nach Hersteller):
+  1. *Einstellungen → Sicherheit → Weitere Sicherheitseinstellungen → Verschlüsselung und Anmeldedaten → Zertifikat installieren → CA-Zertifikat*.
+  2. Warnung bestätigen und `murmur-root.crt` auswählen.
+  3. Chrome neu starten. Firefox nutzt eigene Zertifikate: dort unter *Einstellungen → Über Firefox* fünfmal aufs Logo tippen, dann *Geheime Einstellungen → Zertifikate von Drittanbietern verwenden* einschalten.
+- **Windows / macOS** (Desktop-Browser): unter Windows Doppelklick → *Zertifikat installieren → Lokaler Computer → Vertrauenswürdige Stammzertifizierungsstellen*. Unter macOS in die Schlüsselbundverwaltung ziehen und auf *Immer vertrauen* stellen.
+
+Alternativ ein Firmenzertifikat nutzen: `cert.pem` (inkl. Zwischenzertifikate) und `key.pem` nach `./certs/` legen und `CADDY_TLS=/certs/cert.pem /certs/key.pem` setzen. Dann entfällt die Installation auf den Geräten, sofern sie der Firmen-CA schon vertrauen.
+
+### WhisperLiveKit selbst mitstarten
+
+Nur nötig, wenn kein separater WLK-Server läuft. Braucht eine NVIDIA-GPU mit dem NVIDIA Container Toolkit. In `.env` `WLK_BASE_URL=http://whisperlivekit:8000` setzen, dann:
 
 ```bash
 docker compose --profile asr up --build
 ```
 
-Dann `WLK_BASE_URL=http://whisperlivekit:8000` setzen. Das Profil baut WhisperLiveKit aus dem Submodul (`git submodule update --init`), startet es mit `--model medium --diarization` und legt die Modelle im Volume `hf-cache` ab.
+Das Profil baut WhisperLiveKit aus dem Submodul (`git submodule update --init --recursive`), startet es mit `--model medium --diarization` und legt die Modelle im Volume `hf-cache` ab.
 
 ### Konfiguration
 
@@ -207,7 +235,7 @@ Wer lokal kein Python/Node/ffmpeg/WeasyPrint installieren will:
 docker compose -f compose.yaml -f compose.dev.yaml up --build
 ```
 
-- Backend mit Auto-Reload (`backend/app` gemountet): `http://localhost:8000` (ohne Caddy/TLS, das Mikrofon geht nur auf `localhost`)
+- Backend mit Auto-Reload (`backend/app` gemountet): `http://localhost:8000` direkt, ohne TLS (das Mikrofon geht nur auf `localhost`). Caddy läuft wie in Produktion zusätzlich auf 80/443.
 - Daten in `./data`
 - Frontend: Vite-Devserver mit HMR auf `http://localhost:5173` (`/api` geht an den `app`-Service)
 
@@ -238,7 +266,7 @@ In den Tests werden externe Dienste gefakt (LDAP-Mock, Fake-WhisperLiveKit, LLM-
 ├─ compose.yaml          app + caddy (+ Profil asr)
 ├─ compose.dev.yaml      Dev-Overrides (Reload)
 ├─ Caddyfile             HTTPS-Proxy (TLS, SSE, Größenlimit)
-├─ scripts/              upload.sh (API-Beispiel), backup.sh
+├─ scripts/              upload.sh (API-Beispiel), smoke.sh (Funktionstest), backup.sh, seed-meetings.sh
 └─ .env.example          Konfigurationsvorlage
 ```
 
@@ -261,8 +289,9 @@ Neue Session starten und den passenden Prompt aus [docs/session-prompts.md](docs
 | Problem | Ursache / Lösung |
 |---|---|
 | Mikrofon-Button tut nichts | Seite nicht über HTTPS (oder `localhost`) geöffnet |
+| Meeting endet mit „keine Sprache erkannt“ | Aufnahme enthält keine verständliche Sprache (auch bei reinen Testtönen) |
 | iPhone stoppt Aufnahme | iOS pausiert PWAs im Hintergrund oder bei Sperre. Display anlassen und nach Rückkehr „Fortsetzen“ wählen, es geht nichts verloren. |
-| Zertifikatswarnung am Handy | Caddy-Root-CA installieren (siehe Schnellstart) |
+| Zertifikatswarnung am Handy | Caddy-Root-CA installieren, unter iOS zusätzlich vertrauen (siehe [HTTPS und Root-Zertifikat](#https-und-root-zertifikat)) |
 | Login schlägt fehl | `LDAP_*` prüfen; Logs `docker compose logs app`; Testweise `AUTH_MODE=dev` |
 | Meeting hängt in „Transkription“ | `/api/health?deep=1` → WhisperLiveKit erreichbar? Jobs werden automatisch wiederholt, sonst „Erneut versuchen“ |
 | Zusammenfassung bricht ab | `LLM_CONTEXT_TOKENS` passend zum Modell/Server setzen |

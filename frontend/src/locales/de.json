@@ -160,6 +160,57 @@
       "open": "Zurück zur Aufnahme"
     }
   },
+  "upload": {
+    "dropTitle": "Audiodatei hier ablegen",
+    "dropHint": "oder eine Datei vom Gerät auswählen",
+    "limit": "Bis {{size}} · WAV, MP3, M4A, AAC, FLAC, OGG, WebM, MP4",
+    "limitUnknown": "WAV, MP3, M4A, AAC, FLAC, OGG, WebM, MP4",
+    "choose": "Datei auswählen",
+    "change": "Andere Datei wählen",
+    "titleLabel": "Titel",
+    "titleHint": "Aus dem Dateinamen übernommen. Du kannst ihn später ändern.",
+    "start": "Hochladen und verarbeiten",
+    "progress": "Upload-Fortschritt",
+    "sent": "{{done}} von {{total}}",
+    "uploading": "Wird hochgeladen …",
+    "finishing": "Wird abgeschlossen …",
+    "paused": "Pausiert",
+    "pause": "Pausieren",
+    "continue": "Fortsetzen",
+    "cancel": "Upload abbrechen",
+    "cancelTitle": "Upload abbrechen?",
+    "cancelBody": "Was bisher hochgeladen wurde, wird gelöscht.",
+    "cancelConfirm": "Upload abbrechen",
+    "cancelKeep": "Weiter hochladen",
+    "keepOpen": "Du kannst diese Seite verlassen. Schließt du den Tab, pausiert der Upload; mit derselben Datei geht es später weiter.",
+    "status": {
+      "offline": "Offline: Der Upload geht weiter, sobald die Verbindung wieder da ist",
+      "retrying": "Verbindungsproblem: neuer Versuch läuft"
+    },
+    "stalled": {
+      "auth": "Sitzung abgelaufen. Tippe auf Fortsetzen, um dich neu anzumelden.",
+      "rejected": "Der Server nimmt diese Datei nicht an.",
+      "gap": "Dem Server fehlen Teile dieser Datei."
+    },
+    "pending": {
+      "title": "Unvollständige Uploads",
+      "body": "„{{name}}“ ({{size}}) wurde nicht abgeschlossen. Wähle dieselbe Datei, um dort weiterzumachen, wo es aufgehört hat.",
+      "select": "Datei zum Fortsetzen wählen",
+      "discard": "Verwerfen"
+    },
+    "problems": {
+      "empty": "Diese Datei ist leer.",
+      "type": "Das ist keine Audio- oder Videodatei.",
+      "size": "Diese Datei ist größer als das Limit von {{size}}."
+    },
+    "errors": {
+      "network": "Der Server ist nicht erreichbar. Tippe auf Fortsetzen, um es erneut zu versuchen.",
+      "gone": "Dieser Upload existiert auf dem Server nicht mehr. Bitte starte ihn neu.",
+      "wrongFile": "Das ist nicht die Datei des unvollständigen Uploads. Wähle dieselbe Datei.",
+      "otherTab": "Dieser Upload läuft in einem anderen Tab.",
+      "finish": "Der Upload konnte nicht abgeschlossen werden. Tippe auf Fortsetzen, um es erneut zu versuchen."
+    }
+  },
   "uiDemo": {
     "title": "Design-System",
     "intro": "Alle Bausteine von Murmur an einem Ort. Nur für die Entwicklung.",

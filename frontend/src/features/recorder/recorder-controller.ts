@@ -633,7 +633,7 @@ export class RecorderController {
 }
 
 /** `finish` is idempotent, so a lost response is simply retried until the server answers. */
-async function postFinish(meetingId: string): Promise<void> {
+export async function postFinish(meetingId: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       await api(`/meetings/${meetingId}/finish`, {

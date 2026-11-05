@@ -186,16 +186,28 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## frontend06 – Datei-Upload
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Vorhandene Audiodateien einreichen.
 
-- [ ] Dateiauswahl + Drag & Drop (Desktop), Prüfung von Typ/Größe (`/config.max_upload_mb`)
-- [ ] Upload in 5-MB-Slices über dasselbe Chunk-Protokoll und dieselbe Uploader-Logik (Wiederverwendung aus frontend05!), Fortschritt, Pause, Wiederaufnahme nach Reload
-- [ ] Titel aus Dateiname vorbelegen
+- [x] Dateiauswahl + Drag & Drop (Desktop), Prüfung von Typ/Größe (`/config.max_upload_mb`)
+- [x] Upload in 5-MB-Slices über dasselbe Chunk-Protokoll und dieselbe Uploader-Logik (Wiederverwendung aus frontend05!), Fortschritt, Pause, Wiederaufnahme nach Reload
+- [x] Titel aus Dateiname vorbelegen
 
 **Akzeptanz:** 500-MB-Datei; ein Abbruch per Reload setzt beim nächsten Öffnen an der richtigen Stelle fort.
 
-**Notizen:** –
+**Notizen:**
+- Neu: `features/upload/` mit `file-upload.ts` (reines TS: Dateiprüfung, `sliceStore`, `FileUploadController`), `upload-store.ts` (IndexedDB), `use-file-upload.ts` (Hook, `useConfig`), `upload-page.tsx`. Die Route `/upload` zeigt die Seite statt des Platzhalters. `formatBytes` in `lib/format.ts`. Keine neue Dependency, keine neue Konfiguration.
+- Wiederverwendung: Es gibt **keinen zweiten Uploader**. Die `Uploader`-Klasse aus `recorder/uploader.ts` bekommt einen `ChunkStore`, der die Datei selbst ist (`sliceStore`: Part 0, ein Chunk je 5-MB-Slice über `Blob.slice`, `putChunk` verboten, `deleteChunk` ohne Wirkung). Reihenfolge, Retry, Offline, 409 und Timeouts kommen damit unverändert aus frontend05. Einzige Änderung am Recorder: `postFinish` wird exportiert und von beiden Seiten benutzt.
+- Nichts wird in IndexedDB kopiert. Gespeichert wird nur ein kleiner Eintrag (`UploadRecord`: Meeting-ID, Name, Größe, `lastModified`, MIME, Slice-Größe) in einer **eigenen Datenbank** (`murmur-uploads`). Ein zweiter Object Store in der Recorder-DB ginge mit `idb-keyval` nicht, und Einträge im Recorder-Store würden im Wiederaufnahme-Dialog als Aufnahmen auftauchen. Der Eintrag wird vor dem ersten Slice geschrieben.
+- Wiederaufnahme: Eine `File` überlebt einen Reload nicht in allen Browsern. Nach dem Reload zeigt die Seite „Unvollständige Uploads“; der Nutzer wählt dieselbe Datei erneut, sie wird gegen Name, Größe und Änderungsdatum geprüft (sonst `wrongFile`). Ab wo es weitergeht, entscheidet **immer der Server** (`GET /parts/0` → `next_seq`), nicht der lokale Zustand. Dasselbe gilt für Pause → Fortsetzen und für Wiederholen nach Fehlern. Ein abgebrochener Request ist harmlos: Der Server schneidet den Part auf die zuletzt bestätigte Größe zurück.
+- Pause schließt den Uploader (laufender Request wird abgebrochen); Fortsetzen baut einen neuen. Stall (`auth`/`rejected`/`gap`) und Fehler landen im Zustand „pausiert“ mit Meldung, „Fortsetzen“ ist der Retry. 404/409 vom Server (Meeting weg oder schon abgeschlossen) verwerfen den lokalen Eintrag (`gone`). „Abbrechen“ (mit Bestätigung) und „Verwerfen“ löschen das Meeting auf dem Server (best effort) und den Eintrag. Tab-Sperre wie bei Aufnahmen (Web Locks, `murmur-upload-<id>`).
+- Der Upload läuft in einem Modul-Singleton (wie der Recorder) und überlebt Routenwechsel; fertig → Navigation zu `/m/<id>`. `beforeunload`-Warnung nur, solange gesendet wird.
+- Typ-Prüfung: `file.type` (audio/video) oder, wenn der Browser ihn leer lässt, die Endung (gleiche Liste wie `storage._MIME_EXT` im Backend). Größe gegen `max_upload_mb`, leere Dateien werden abgelehnt.
+- Grenze: Es gibt eine Datei zur Zeit je Tab (`ponytail`-Kommentar im Code); eine Warteschlange mehrerer Dateien wäre eine Schleife um `start`.
+- Tests: 11 Vitest-Tests (`file-upload.test.ts`) mit Fake-Server nach Chunk-Protokoll: Reihenfolge und Finish, Eintrag vor erstem Slice, Fortsetzen ab `next_seq`, falsche Datei, Pause → Fortsetzen ohne Doppel und Lücke, Meeting weg, Verwerfen. Gesamt 59 Tests grün.
+- Im Browser geprüft (Edge/Chromium über `playwright-core`, Backend mit `AUTH_MODE=dev` und eigenem `DATA_DIR`, 390 px): per ffmpeg erzeugte WAV mit 522.144.078 Bytes (100 Slices). Titel „big-test“ vorbelegt → Start → Pause bei 8 % (0 Requests in 2,5 s) → Fortsetzen → **Reload bei 13 %** → Seite zeigt den unvollständigen Upload; Server hatte 14 Slices (73.400.320 Bytes, exakt 14 × 5 MiB) → fremde Datei wird abgelehnt → richtige Datei gewählt: der erste PUT ist Slice 14, danach genau 86 weitere → Navigation zu `/m/<id>`. Die Datei auf dem Server ist **SHA-256-identisch** zur Quelle, der IndexedDB-Eintrag ist danach leer. Der ganze Lauf dauerte lokal ca. 20 s.
+- **Nicht** geprüft: Safari/iOS und Firefox, echtes Netz mit Abbrüchen mitten im Slice (nur per Test-Fake), Drag & Drop per Maus (der Handler teilt sich den Code mit der Dateiauswahl, getestet wurde die Auswahl), Light/Dark und Desktop-Breiten, Bedienung per Screenreader.
+- Biome meldet weiterhin nur die 5 bekannten `!important`-Warnungen.
 
 ---
 

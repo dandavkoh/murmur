@@ -160,6 +160,57 @@
       "open": "Back to the recording"
     }
   },
+  "upload": {
+    "dropTitle": "Drop an audio file here",
+    "dropHint": "or choose one from your device",
+    "limit": "Up to {{size}} · WAV, MP3, M4A, AAC, FLAC, OGG, WebM, MP4",
+    "limitUnknown": "WAV, MP3, M4A, AAC, FLAC, OGG, WebM, MP4",
+    "choose": "Choose file",
+    "change": "Choose another file",
+    "titleLabel": "Title",
+    "titleHint": "Taken from the file name. You can rename it later.",
+    "start": "Upload and process",
+    "progress": "Upload progress",
+    "sent": "{{done}} of {{total}}",
+    "uploading": "Uploading…",
+    "finishing": "Finishing…",
+    "paused": "Paused",
+    "pause": "Pause",
+    "continue": "Continue",
+    "cancel": "Cancel upload",
+    "cancelTitle": "Cancel upload?",
+    "cancelBody": "What has been uploaded so far is deleted.",
+    "cancelConfirm": "Cancel upload",
+    "cancelKeep": "Keep uploading",
+    "keepOpen": "You can leave this page. Closing the tab pauses the upload; you can continue later with the same file.",
+    "status": {
+      "offline": "Offline: the upload continues when the connection is back",
+      "retrying": "Connection problem: retrying"
+    },
+    "stalled": {
+      "auth": "Session expired. Press Continue to sign in again.",
+      "rejected": "The server does not accept this file.",
+      "gap": "The server is missing parts of this file."
+    },
+    "pending": {
+      "title": "Unfinished uploads",
+      "body": "“{{name}}” ({{size}}) was not finished. Choose the same file to continue where it stopped.",
+      "select": "Choose file to continue",
+      "discard": "Discard"
+    },
+    "problems": {
+      "empty": "This file is empty.",
+      "type": "This is not an audio or video file.",
+      "size": "This file is larger than the limit of {{size}}."
+    },
+    "errors": {
+      "network": "The server cannot be reached. Press Continue to try again.",
+      "gone": "This upload no longer exists on the server. Please start it again.",
+      "wrongFile": "That is not the file of the unfinished upload. Choose the same file.",
+      "otherTab": "This upload is running in another tab.",
+      "finish": "The upload could not be finished. Press Continue to try again."
+    }
+  },
   "uiDemo": {
     "title": "Design system",
     "intro": "Every building block of Murmur in one place. Dev only.",

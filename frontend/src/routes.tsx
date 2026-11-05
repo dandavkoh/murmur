@@ -7,6 +7,7 @@ import { RequireAuth } from "./features/auth/require-auth";
 import { MeetingsPage } from "./features/meetings/meetings-page";
 import { RecordPage } from "./features/recorder/record-page";
 import { SettingsPage } from "./features/settings/settings-page";
+import { UploadPage } from "./features/upload/upload-page";
 import { setUnauthorizedHandler } from "./lib/api";
 import { queryClient } from "./lib/query-client";
 
@@ -21,7 +22,7 @@ export const router = createBrowserRouter([
         children: [
           { path: "/", element: <MeetingsPage /> },
           { path: "/record", element: <RecordPage /> },
-          { path: "/upload", element: <StubPage titleKey="pages.upload" /> },
+          { path: "/upload", element: <UploadPage /> },
           { path: "/m/:id", element: <StubPage titleKey="pages.meeting" /> },
           { path: "/settings", element: <SettingsPage /> },
           // Dev-only component gallery; the branch is dead code in production builds.

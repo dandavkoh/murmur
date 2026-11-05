@@ -240,10 +240,10 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## frontend08 – Protokoll-Ansicht
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Das Ergebnis schön und nachvollziehbar darstellen.
 
-- [ ] Abschnitte:
+- [x] Abschnitte:
   - Zusammenfassung (Markdown)
   - Themen
   - Beschlüsse
@@ -251,14 +251,26 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
   - Offene Punkte
   - Nächste Schritte
   - Leere Abschnitte werden ehrlich als „Keine … erkannt“ angezeigt
-- [ ] `@A` → Sprechername (Helper, auch für Transkript genutzt)
-- [ ] Beleg-Chips an jedem Eintrag → springt ins Transkript zur Stelle (und spielt Audio ab)
-- [ ] Aktionen: PDF öffnen/teilen (Web Share API, wo verfügbar), „Per Mail senden“ (nur wenn `mail_enabled`), „Neu generieren“ (mit Bestätigung), Kopieren als Text
-- [ ] Sanfte Einblend-Animationen beim ersten Anzeigen des fertigen Protokolls
+- [x] `@A` → Sprechername (Helper, auch für Transkript genutzt)
+- [x] Beleg-Chips an jedem Eintrag → springt ins Transkript zur Stelle (und spielt Audio ab)
+- [x] Aktionen: PDF öffnen/teilen (Web Share API, wo verfügbar), „Per Mail senden“ (nur wenn `mail_enabled`), „Neu generieren“ (mit Bestätigung), Kopieren als Text
+- [x] Sanfte Einblend-Animationen beim ersten Anzeigen des fertigen Protokolls
 
 **Akzeptanz:** Alle Belege führen zur richtigen Transkriptstelle; PDF lässt sich auf iOS/Android öffnen bzw. teilen.
 
-**Notizen:** –
+**Notizen:**
+- Neu: `features/summary/` mit `summary.ts` (Queries, Regenerate/Mail, `parseRef`, `protocolText` für „Kopieren“; Vitest), `summary-view.tsx` (Abschnitte, Karten, Beleg-Chips, Aktionen), `markdown.tsx`. Der Protokoll-Tab in `detail-page.tsx` ersetzt den Platzhalter. Keine neue Dependency.
+- Markdown: winziger eigener Renderer (Absätze, `- `-Listen, `**fett**`, `*kursiv*`), der nur React-Knoten erzeugt, nie HTML (`ponytail`-Kommentar: vollständiger Parser erst bei Bedarf). Sprecherplatzhalter (`@A`) werden über `replaceSpeakerRefs` ersetzt, ein unbekanntes `@Z` bleibt stehen.
+- Beleg-Chips (`S0042` → Segment 42, Anzeige = Startzeit): Klick wechselt auf den Transkript-Tab, scrollt zur Stelle und spielt das Audio ab. Ist das Audio gelöscht, wird die Stelle nur markiert. Refs ohne bekanntes Segment erzeugen keinen Chip. Touch-Ziel 44 px über ein `::before`, der Chip selbst bleibt klein.
+- Leere Abschnitte: „Keine … erkannt“, je Abschnitt ein eigener Schlüssel (Grammatik DE). Aufgaben: Wer/Bis wann als Karte, fehlende Werte als „Nicht genannt“ / „Keine Frist genannt“.
+- Aktionen: PDF per Web Share (Datei), wo `navigator.canShare({files})` geht, sonst Link „PDF öffnen“ (neuer Tab, Cookie-Auth); „Per Mail senden“ nur bei `mail_enabled` (`GET /config`); „Neu generieren“ mit Bestätigungsdialog (`POST /summary/regenerate`, danach läuft die Timeline, SSE lädt das Protokoll bei Statuswechsel neu); „Als Text kopieren“.
+- Einblenden: `Reveal` pro Abschnitt, gestaffelt, nur beim ersten Anzeigen je Meeting und Sitzung (Modul-Set `revealed`); `prefers-reduced-motion` greift über `MotionConfig`.
+- Bugfix (aufgedeckt beim Durchklicken): `useSpeakerNames` lieferte bei jedem Render ein neues Objekt, dadurch wurden die Transkript-Zeilen ständig neu berechnet. Jetzt `useMemo`. Der Scroll zur Stelle richtet sich nach dem Messen der Zeilen noch einmal aus (`scrollIntoView`).
+- Backend: neue Fehlercodes `summary_not_found`, `mail_disabled`, `no_email`, `mail_failed` in `errors.*` (EN/DE) ergänzt; `detail.protocolSoon` entfällt.
+- Im Browser geprüft (375 px, isoliertes Backend mit dem 1002-Segment-Meeting aus backend08 und handgebautem Protokoll, 29 Belege): kein Überlauf, Aktionsknöpfe 44 px, Mail-Knopf ohne SMTP korrekt ausgeblendet. **Alle 29 Chips markieren das richtige Segment.** Kurzes Meeting mit echtem Audio: Chip springt auf 13,7 s und spielt. Leeres Protokoll: alle sechs „Keine … erkannt“. „Neu generieren“: Dialog, Status wechselt, echtes LLM schreibt neu, Seite aktualisiert sich selbst.
+- Danach bei sichtbarem Pane (echte Frames und Scroll-Events) alle 29 Chips erneut durchgeklickt: jedes markiert das richtige Segment, 28 stehen exakt mittig im Bild, das letzte Segment des Meetings liegt am Dokumentende und kann nicht zentriert werden (alle im Bild). Der frühere Versatz kam vom versteckten Pane.
+- **Nicht** geprüft: Web Share und PDF-Öffnen auf iOS/Android (nur der Link-Zweig im Code), Mailversand (kein SMTP), Light-Theme, Desktop-Breiten, Screenreader.
+- Biome meldet weiterhin nur die 5 bekannten `!important`-Warnungen.
 
 ---
 

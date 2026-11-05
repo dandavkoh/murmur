@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { api } from "../../lib/api";
 import type { components } from "../../lib/api-types";
 import { namesOf, type SpeakerNames } from "../../lib/speakers";
 import { subscribeEvents } from "../../lib/sse";
 import { MEETING_KEY, MEETINGS_KEY, type Meeting } from "../meetings/meetings";
+import { summaryKey } from "../summary/summary";
 
 export type Segment = components["schemas"]["SegmentOut"];
 export type Speaker = components["schemas"]["SpeakerOut"];
@@ -40,6 +41,7 @@ export function useMeetingEvents(id: string, status: Meeting["status"] | undefin
         if (before.status !== e.status) {
           void qc.invalidateQueries({ queryKey: transcriptKey(id) });
           void qc.invalidateQueries({ queryKey: speakersKey(id) });
+          void qc.invalidateQueries({ queryKey: summaryKey(id) });
           void qc.invalidateQueries({ queryKey: MEETINGS_KEY });
           // duration_s, language and finished_at arrive with the status change, not in the event.
           void qc.invalidateQueries({ queryKey: key });
@@ -74,7 +76,8 @@ const NO_NAMES: SpeakerNames = {};
 /** Label → name for every view that shows a speaker; renaming updates the cache, so all of them follow. */
 export const useSpeakerNames = (id: string, enabled: boolean): SpeakerNames => {
   const { data } = useSpeakers(id, enabled);
-  return data ? namesOf(data) : NO_NAMES;
+  // Memoized: a fresh object every render would make everything derived from it (transcript rows) churn.
+  return useMemo(() => (data ? namesOf(data) : NO_NAMES), [data]);
 };
 
 export function useSaveSpeakerName(id: string) {

@@ -32,7 +32,11 @@
     "too_many_attempts": "Zu viele Fehlversuche. Bitte warte ein paar Minuten und versuche es dann erneut.",
     "directory_unavailable": "Der Anmeldedienst ist gerade nicht erreichbar. Bitte versuche es gleich noch einmal.",
     "meeting_not_found": "Meeting nicht gefunden.",
-    "not_found": "Nicht gefunden."
+    "not_found": "Nicht gefunden.",
+    "summary_not_found": "Es gibt noch kein Protokoll.",
+    "mail_disabled": "Der Mailversand ist auf diesem Server nicht eingerichtet.",
+    "no_email": "Dein Konto hat keine Mailadresse.",
+    "mail_failed": "Die Mail konnte nicht gesendet werden. Bitte versuche es später noch einmal."
   },
   "auth": {
     "title": "Anmelden",
@@ -292,7 +296,6 @@
       "speakers": "Sprecher"
     },
     "notYet": "Verfügbar, sobald die Transkription fertig ist.",
-    "protocolSoon": "Die Protokoll-Ansicht kommt mit dem nächsten Update.",
     "notFound": {
       "title": "Meeting nicht gefunden",
       "back": "Zurück zu den Meetings"
@@ -326,5 +329,41 @@
       "title": "Keine Sprecher",
       "body": "In diesem Meeting wurden keine Sprecher erkannt."
     }
+  },
+  "summary": {
+    "section": {
+      "summary": "Zusammenfassung",
+      "topics": "Themen",
+      "decisions": "Beschlüsse",
+      "tasks": "Aufgaben",
+      "openPoints": "Offene Punkte",
+      "nextSteps": "Nächste Schritte"
+    },
+    "empty": {
+      "summary": "Keine Zusammenfassung vorhanden.",
+      "topics": "Keine Themen erkannt.",
+      "decisions": "Keine Beschlüsse erkannt.",
+      "tasks": "Keine Aufgaben erkannt.",
+      "openPoints": "Keine offenen Punkte erkannt.",
+      "nextSteps": "Keine nächsten Schritte erkannt."
+    },
+    "owner": "Wer",
+    "due": "Bis wann",
+    "noOwner": "Nicht genannt",
+    "noDue": "Keine Frist genannt",
+    "jump": "Im Transkript bei {{time}} anzeigen",
+    "pdfOpen": "PDF öffnen",
+    "pdfShare": "PDF teilen",
+    "pdfFailed": "Das PDF konnte nicht geladen werden.",
+    "mail": "Per Mail senden",
+    "mailSent": "Das Protokoll ist auf dem Weg in dein Postfach.",
+    "copy": "Als Text kopieren",
+    "copied": "In die Zwischenablage kopiert.",
+    "copyFailed": "Kopieren ist hier nicht möglich.",
+    "regenerate": "Neu generieren",
+    "regenerateTitle": "Protokoll neu generieren?",
+    "regenerateBody": "Das Protokoll wird aus dem Transkript noch einmal geschrieben. Die aktuelle Fassung bleibt bis zur neuen erhalten.",
+    "regenerateConfirm": "Neu generieren",
+    "cancel": "Abbrechen"
   }
 }

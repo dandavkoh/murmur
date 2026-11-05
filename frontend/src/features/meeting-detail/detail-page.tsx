@@ -1,5 +1,5 @@
 import { Pencil } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/button";
@@ -11,6 +11,7 @@ import { ApiError } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { formatDate, formatDuration } from "../../lib/format";
 import { type Meeting, useRenameMeeting } from "../meetings/meetings";
+import { SummaryView } from "../summary/summary-view";
 import { AudioBar } from "./audio-bar";
 import {
   hasTranscript,
@@ -64,12 +65,26 @@ function Detail({ meeting }: { meeting: Meeting }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [time, setTime] = useState(0);
   const audioGone = meeting.audio_deleted_at != null;
+  const [focus, setFocus] = useState<{ idx: number; key: number } | null>(null);
+  const starts = useMemo(
+    () => new Map((transcript.data ?? []).map((s) => [s.idx, s.start_s])),
+    [transcript.data],
+  );
   const seek = (seconds: number) => {
     const el = audio.current;
     if (!el) return;
     el.currentTime = seconds;
     void el.play().catch(() => {}); // autoplay can be refused; the seek itself already worked
     setTime(seconds);
+  };
+
+  // A citation chip: show the passage in the transcript and, if the audio still exists, play it.
+  const jump = (idx: number) => {
+    const start = starts.get(idx);
+    if (start == null) return;
+    setParams({ tab: "transcript" }, { replace: true });
+    setFocus({ idx, key: Date.now() });
+    if (!audioGone) seek(start);
   };
 
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -115,7 +130,18 @@ function Detail({ meeting }: { meeting: Meeting }) {
       </div>
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === "protocol" && <ProtocolPlaceholder meeting={meeting} />}
+        {tab === "protocol" &&
+          (meeting.status === "done" ? (
+            <SummaryView
+              meetingId={meeting.id}
+              title={meeting.title}
+              names={names}
+              starts={starts}
+              onJump={jump}
+            />
+          ) : (
+            <NotYet />
+          ))}
         {tab === "transcript" &&
           (ready ? (
             <TranscriptTab
@@ -124,6 +150,7 @@ function Detail({ meeting }: { meeting: Meeting }) {
               names={names}
               currentTime={audioGone ? null : time}
               onSeek={seek}
+              focus={focus}
             />
           ) : (
             <NotYet />
@@ -149,16 +176,6 @@ const NotYet = () => {
   const { t } = useTranslation();
   return <p className="py-8 text-center text-muted">{t("detail.notYet")}</p>;
 };
-
-// ponytail: the minutes view is frontend08; until then the tab only says whether they exist.
-function ProtocolPlaceholder({ meeting }: { meeting: Meeting }) {
-  const { t } = useTranslation();
-  return (
-    <p className="py-8 text-center text-muted">
-      {meeting.status === "done" ? t("detail.protocolSoon") : t("detail.notYet")}
-    </p>
-  );
-}
 
 function Header({ meeting }: { meeting: Meeting }) {
   const { t } = useTranslation();

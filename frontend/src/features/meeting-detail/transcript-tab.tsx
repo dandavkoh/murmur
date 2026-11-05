@@ -14,6 +14,7 @@ import type { Segment } from "./meeting-detail";
 
 const ROW_ESTIMATE_PX = 88;
 const ROW_OVERSCAN = 8;
+const SETTLE_MS = 200;
 // Sticky stack above the list: app bar (3.5rem) + audio player; the virtualizer needs it to scroll a row into view.
 const SCROLL_PADDING_PX = 140;
 
@@ -39,6 +40,8 @@ interface TranscriptTabProps {
   /** Playback position in seconds, null when there is no audio. */
   currentTime: number | null;
   onSeek: (seconds: number) => void;
+  /** Set by a citation chip in the minutes: scroll to this segment (and mark it when there is no audio). */
+  focus?: { idx: number; key: number } | null;
 }
 
 export function TranscriptTab({
@@ -47,6 +50,7 @@ export function TranscriptTab({
   names,
   currentTime,
   onSeek,
+  focus = null,
 }: TranscriptTabProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -83,6 +87,30 @@ export function TranscriptTab({
     if (range && active >= range.startIndex + 1 && active <= range.endIndex - 1) return;
     virtualizer.scrollToIndex(active, { align: "center" });
   }, [active, virtualizer]);
+
+  // The list mounts with the tab, so wait one frame for its offset before scrolling.
+  const handledFocus = useRef(-1);
+  useEffect(() => {
+    if (!focus || handledFocus.current === focus.key) return;
+    const at = rows.findIndex((r) => r.idx === focus.idx);
+    if (at < 0) return;
+    // `rows` changes identity on re-renders, which cancels a pending frame: only mark it done once it ran.
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      handledFocus.current = focus.key;
+      virtualizer.scrollToIndex(at, { align: "center" });
+      // The rows on the way were only estimated; once they are measured the target has moved, so aim again.
+      settle = setTimeout(() => {
+        const row = listRef.current?.querySelector(`[data-index="${at}"]`);
+        if (row) row.scrollIntoView({ block: "center" });
+        else virtualizer.scrollToIndex(at, { align: "center" });
+      }, SETTLE_MS);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(settle);
+    };
+  }, [focus, rows, virtualizer]);
 
   if (isLoading) {
     return (
@@ -143,7 +171,7 @@ export function TranscriptTab({
                   segment={seg}
                   showSpeaker={newSpeaker}
                   names={names}
-                  isActive={item.index === active}
+                  isActive={currentTime == null ? seg.idx === focus?.idx : item.index === active}
                   canSeek={currentTime != null}
                   onSeek={onSeek}
                 />

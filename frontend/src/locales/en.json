@@ -32,7 +32,11 @@
     "too_many_attempts": "Too many failed attempts. Please wait a few minutes and try again.",
     "directory_unavailable": "The sign-in service is not available right now. Please try again shortly.",
     "meeting_not_found": "Meeting not found.",
-    "not_found": "Not found."
+    "not_found": "Not found.",
+    "summary_not_found": "There are no minutes yet.",
+    "mail_disabled": "Sending mail is not set up on this server.",
+    "no_email": "Your account has no mail address.",
+    "mail_failed": "The mail could not be sent. Please try again later."
   },
   "auth": {
     "title": "Sign in",
@@ -292,7 +296,6 @@
       "speakers": "Speakers"
     },
     "notYet": "Available as soon as the transcription is done.",
-    "protocolSoon": "The minutes view arrives with the next update.",
     "notFound": {
       "title": "Meeting not found",
       "back": "Back to meetings"
@@ -326,5 +329,41 @@
       "title": "No speakers",
       "body": "No speakers were recognised in this meeting."
     }
+  },
+  "summary": {
+    "section": {
+      "summary": "Summary",
+      "topics": "Topics",
+      "decisions": "Decisions",
+      "tasks": "Tasks",
+      "openPoints": "Open points",
+      "nextSteps": "Next steps"
+    },
+    "empty": {
+      "summary": "No summary was written.",
+      "topics": "No topics recognised.",
+      "decisions": "No decisions recognised.",
+      "tasks": "No tasks recognised.",
+      "openPoints": "No open points recognised.",
+      "nextSteps": "No next steps recognised."
+    },
+    "owner": "Owner",
+    "due": "Due",
+    "noOwner": "Not named",
+    "noDue": "No deadline named",
+    "jump": "Show in transcript at {{time}}",
+    "pdfOpen": "Open PDF",
+    "pdfShare": "Share PDF",
+    "pdfFailed": "The PDF could not be loaded.",
+    "mail": "Send by mail",
+    "mailSent": "The minutes are on their way to your inbox.",
+    "copy": "Copy as text",
+    "copied": "Copied to the clipboard.",
+    "copyFailed": "Copying is not possible here.",
+    "regenerate": "Regenerate",
+    "regenerateTitle": "Regenerate the minutes?",
+    "regenerateBody": "The minutes are written again from the transcript. The current version stays available until the new one is ready.",
+    "regenerateConfirm": "Regenerate",
+    "cancel": "Cancel"
   }
 }

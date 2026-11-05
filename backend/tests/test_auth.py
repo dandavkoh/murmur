@@ -301,9 +301,11 @@ def ldap(monkeypatch):
 
 
 def test_ldap_login_ok_upserts_user_with_directory_attributes(client, ldap):
+    client.base_url = "https://localhost"  # outside dev mode the cookie is always Secure
     r = login(client, "JDoe", "s3cret")
     assert r.status_code == 200, r.text
     assert r.json() == {"username": "jdoe", "display_name": "Jane Doe", "email": "jane@example.com"}
+    assert "secure" in r.headers["set-cookie"].lower()
     assert client.get("/api/auth/me").json()["email"] == "jane@example.com"
 
 

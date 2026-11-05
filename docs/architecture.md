@@ -252,7 +252,9 @@ finish ─► transcribe ─► speakers ─► summarize ─► email (falls ak
   - Listen filtern immer nach `owner_id`.
   - Tests prüfen für jede Route, dass ein fremder Nutzer 404 bekommt.
 - **Login-Bremse:** einfache In-Memory-Sperre pro Benutzername nach 5 Fehlversuchen für 5 Minuten.
-- **Hinweis:** `LDAP_USE_TLS=false` auf Port 389 überträgt Passwörter im Klartext im LAN. Empfohlen wird LDAPS (636) oder StartTLS. Beides ist über `.env` konfigurierbar.
+- **Hinweis:** `LDAP_USE_TLS=false` auf Port 389 überträgt Passwörter im Klartext im LAN. Empfohlen wird LDAPS (636) oder StartTLS. Beides ist über `.env` konfigurierbar; der Start loggt eine Warnung, solange TLS aus ist. Stand v1.0: Der DC bietet weder LDAPS noch StartTLS an (kein DC-Zertifikat), s. §14.
+- **Cookie `Secure`:** immer gesetzt, nur `AUTH_MODE=dev` auf `localhost` lässt es weg (der Host-Header kommt vom Client).
+- **Logout** löscht nur das Cookie; das JWT bleibt bis `exp` gültig (kein serverseitiger Sitzungsspeicher).
 
 ### 8.1 Externe Clients & API-Tokens
 
@@ -315,7 +317,8 @@ Bewusst weggelassen: Webhooks/Callbacks bei Fertigstellung (Polling und SSE reic
   - `app` mit gemountetem Quellcode und uvicorn `--reload`, Port 8000 direkt, Daten in `./data`
   - zusätzlich `frontend` (Vite-Devserver mit HMR), sobald das Frontend existiert (`frontend01`)
 - **Image:** läuft als unprivilegierter Nutzer `murmur` (uid 10001), `HEALTHCHECK` auf `/api/health`; `/data` gehört diesem Nutzer. `app` veröffentlicht keinen Port, nur Caddy ist von außen erreichbar.
-- **Backup:** `scripts/backup.sh` sichert `murmur.db` (per SQLite-`.backup`-API im laufenden Betrieb), `audio/` und `pdf/` als Tar.
+- **Backup:** `scripts/backup.sh` sichert `murmur.db` (per SQLite-`.backup`-API im laufenden Betrieb), `audio/` und `pdf/` als Tar. `scripts/restore.sh <tar>` stoppt `app`, ersetzt die drei Teile im Volume (inkl. alter WAL-Dateien) als uid 10001 und startet `app` wieder; geht auch auf einem frischen Host.
+- **Security-Header (Caddy):** HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (nur Mikrofon, nur eigene Origin), COOP und eine strikte CSP (`script-src 'self'`, Inline-Styles erlaubt für Motion). `/docs` (Swagger von CDN) ist von der CSP ausgenommen.
 
 ## 12. Konfiguration (`.env`)
 
@@ -430,3 +433,5 @@ murmur/
 | 2026-11-04 | Audio-Retention löscht `done` **und** `failed` Meetings; `GET /health?deep=1` antwortet 503, wenn DB/WLK/LLM fehlt; Größenlimit für Nicht-Chunk-Anfragen (1 MB) per ASGI-Middleware und Caddy; OpenAPI führt `BearerAuth` und `CookieAuth` als Security-Schemata | backend10: ein fehlgeschlagenes Meeting, dessen Audio weg ist, antwortet auf `retry` bereits mit 410 `audio_deleted`; ein Load-Balancer-Healthcheck braucht einen Statuscode statt Body-Auswertung |
 | 2026-11-05 | PWA-Update per `registerType: 'prompt'` statt `autoUpdate`; Offline-Start öffnet die App ohne `/auth/me`-Antwort; `GET /config` liefert zusätzlich `audio_retention_days` (additiv, nicht breaking) | frontend09: Ein automatischer Reload könnte eine Aufnahme abbrechen; Aufnahme muss offline starten können; Settings zeigen die Aufbewahrungsdauer |
 | 2026-11-05 | WLK-Server mit `--backend faster-whisper --backend-policy localagreement`, `medium`, Sortformer, `--log-level INFO` (Anleitung: [whisperlivekit.md](whisperlivekit.md)). Transkript gilt zusätzlich als verdächtig, wenn die Segmente < 50 % der Dauer abdecken (statt nur „Ende des letzten Segments“) oder ein Segment ≥ 120 s mit < 1 Zeichen/s vorkommt | integration03: Mit dem WLK-Default `simulstreaming` (Modell doppelt geladen, Beam 5) lief die geteilte 10-GB-GPU laufend in `CUDA out of memory`; WLK verwarf dabei Text stillschweigend (3-h-Lauf: ~6 % Text bei lückenlosen Zeitstempeln). Mit LocalAgreement halber GPU-Speicher, 0 OOM, Ergebnisse reproduzierbar. Die alte Prüfung hatte beide Verlustmuster akzeptiert. |
+| 2026-11-05 | v1.0-Härtung: Security-Header und CSP in Caddy; 1-MB-Limit gilt für alles außer dem Chunk-PUT (vorher: jeder PUT ausgenommen, also auch `PUT /speakers`) und Anfragen ohne `Content-Length` werden dort abgewiesen; `Secure`-Cookie hängt am Auth-Modus statt am Host-Header; `scripts/restore.sh` | integration04: Security-Review. Bewusst offen (LOW/MEDIUM, begründet in roadmap-integration.md): kein serverseitiger Logout, Login-Bremse nur pro Benutzername, Upload-Budget pro Part statt pro Meeting gesperrt |
+| 2026-11-05 | LDAP bleibt vorerst ohne TLS (Port 389) | Geprüft: Der DC `192.168.136.2` beantwortet weder LDAPS (636, Verbindungsabbruch) noch StartTLS („unavailable“), es fehlt ein DC-Zertifikat. Murmur unterstützt beides (`LDAP_USE_TLS=true`, Zertifikatsprüfung `CERT_REQUIRED`); Umstellung, sobald die IT ein Zertifikat ausrollt. Bis dahin Warnung beim Start; das Risiko (Klartext-Passwörter im internen LAN) trägt der Betreiber |

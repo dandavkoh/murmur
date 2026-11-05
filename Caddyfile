@@ -4,8 +4,24 @@
 	tls {$CADDY_TLS:internal}
 	encode zstd gzip
 
-	# Everything except audio chunks (PUT) is small JSON; the app enforces MAX_UPLOAD_MB per meeting.
-	@json not method PUT
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "microphone=(self), camera=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+
+	# The SPA has no inline scripts; inline styles come from Motion animations, data: fonts from the CSS bundle.
+	# /docs (Swagger UI) loads its assets from a CDN and runs an inline script, so it gets no CSP.
+	@app not path /docs /docs/* /redoc
+	header @app Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+	# Everything except audio chunk PUTs is small JSON; the app enforces MAX_UPLOAD_MB per meeting
+	# and the same 1 MB limit itself (app/main.py).
+	@json not path_regexp ^/api/meetings/[^/]+/parts/\d+/chunks/\d+$
 	request_body @json {
 		max_size 1MB
 	}

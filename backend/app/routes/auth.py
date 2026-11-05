@@ -53,7 +53,8 @@ def login(body: LoginRequest, request: Request, response: Response, db: SessionD
         auth.create_session_token(user.username),
         max_age=get_settings().session_max_age_hours * 3600,
         httponly=True,
-        secure=request.url.hostname not in LOCAL_HOSTS,
+        # Only dev mode may drop Secure, only on localhost (the Host header is client-controlled).
+        secure=get_settings().auth_mode != "dev" or request.url.hostname not in LOCAL_HOSTS,
         samesite="lax",
     )
     return UserOut.model_validate(user, from_attributes=True)

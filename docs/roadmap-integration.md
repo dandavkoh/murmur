@@ -178,10 +178,10 @@ Messdaten (CSV, Protokolle) liegen nur im Scratchpad der Agent-Session und nicht
 
 ## integration04 – Hardening & Release v1.0
 
-**Status:** ⬜
+**Status:** 🟨
 **Ziel:** Produktivsetzung.
 
-- [ ] Security-Review:
+- [x] Security-Review:
   - Ownership auf allen Routen
   - Cookie-Flags
   - CSP/Security-Header (Caddy)
@@ -189,11 +189,68 @@ Messdaten (CSV, Protokolle) liegen nur im Scratchpad der Agent-Session und nicht
   - LDAP-Escaping
   - keine Secrets in Logs/Images
   - Dependency-Audit (`uv`, `npm audit`)
-- [ ] Empfehlung LDAPS umgesetzt oder bewusst dokumentiert
-- [ ] Backup/Restore einmal real durchgespielt und dokumentiert
-- [ ] Docs final: README, architecture.md (Entscheidungs-Log vollständig), `CHANGELOG.md` mit v1.0.0
-- [ ] Git-Tag `v1.0.0`
+- [x] Empfehlung LDAPS umgesetzt oder bewusst dokumentiert
+- [x] Backup/Restore einmal real durchgespielt und dokumentiert
+- [x] Docs final: README, architecture.md (Entscheidungs-Log vollständig), `CHANGELOG.md` mit v1.0.0
+- [ ] Git-Tag `v1.0.0` (erst nach Freigabe durch den Nutzer)
 
 **Akzeptanz:** Review ohne offene kritische Punkte; Tag gesetzt; Vision-Kriterien „v1.0“ aus [vision.md](vision.md) erfüllt.
 
-**Notizen:** –
+**Notizen:**
+
+Gestartet, obwohl integration03 noch 🟨 ist (Gerätematrix, Langzeitaufnahme am Gerät, Störfälle am Gerät, Qualitätsreview mit Fachanwender). Der Nutzer hat das so entschieden. Die davon abhängigen v1.0-Kriterien sind unten als offen markiert.
+
+### Security-Review
+
+Statisches Review (Agent `security-reviewer`) plus eigene Prüfungen am laufenden Produktions-Stack. **Keine CRITICAL-Punkte.**
+
+| Bereich | Ergebnis |
+|---|---|
+| Ownership | ✅ Alle 16 Routen mit `{meeting_id}` laufen über `OwnedMeeting`; fremd/unbekannt = 404; Liste filtert nach `owner_id`; Token-Widerruf nur eigene. `test_ownership_matrix.py` prüft jede Route mit Cookie **und** Token und schlägt fehl, sobald eine Route aus OpenAPI in der Matrix fehlt. Einziger Auth-Weg: `current_user` (Bearer oder Cookie). Ohne Login: nur `login`, `logout`, `config`, `health`, `/docs`, `/openapi.json`, SPA. SSE pro Meeting-ID hinter `OwnedMeeting`. |
+| Cookie/JWT | ✅ HttpOnly, SameSite=Lax, HS256 mit festem Algorithmus, `exp`/`sub`/`iss` Pflicht, `SESSION_SECRET` ≥ 32 Zeichen, keine zustandsändernden GETs. **Behoben (MEDIUM):** `Secure` hing am Host-Header (ein Client mit `Host: localhost` bekam ein Cookie ohne `Secure`); jetzt immer `Secure`, nur `AUTH_MODE=dev` auf localhost nicht. Test ergänzt. |
+| Security-Header/CSP | **Behoben:** Caddy setzte keine Header. Jetzt HSTS, CSP (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'` …, `frame-ancestors 'none'`), `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` (`microphone=(self)`), COOP, `Server` entfernt. `/docs` ohne CSP (Swagger lädt vom CDN). Im Stack geprüft: per `curl -I` alle Header da; per Playwright (Chromium, 390 px) Login, Meeting-Detail, Audio abspielen, Fonts und eine 10-s-Live-Aufnahme mit Fake-Mikrofon **ohne eine CSP-Verletzung**. |
+| Größenlimits | ✅ `MAX_UPLOAD_MB` wird beim Streamen geprüft (kein `request.body()`), Pfade aus UUID/int. **Behoben (LOW):** Das 1-MB-Limit nahm jeden PUT aus, also auch `PUT /speakers`, und vertraute auf `Content-Length` (chunked umging es). Jetzt nur der Chunk-PUT ausgenommen (App und Caddy per Pfad-Regex), Anfragen ohne `Content-Length` → 413. Zwei Tests ergänzt; im Stack: 1,1 MB auf `/auth/login` und `PUT /speakers` → 413. |
+| LDAP | ✅ `escape_filter_chars` für Benutzername, Gruppe und Verzeichnissuche; Search-then-Bind mit gefundener DN; leeres Passwort abgewiesen (kein anonymer Bind); deaktivierte Konten abgelehnt; TLS mit `CERT_REQUIRED`. |
+| LDAPS | **Bewusst dokumentiert:** Der DC `192.168.136.2` lehnt LDAPS ab (636: Verbindung zurückgesetzt) und StartTLS (`unavailable`), es fehlt ein DC-Zertifikat. Murmur kann beides (`LDAP_USE_TLS=true`). Neu: Warnung beim Start, solange TLS aus ist. Eintrag in architecture.md §14. **Aufgabe für die IT:** DC-Zertifikat ausrollen, dann `LDAP_SERVER_PORT=636`, `LDAP_USE_TLS=true`. |
+| Secrets | ✅ Keine Passwörter, Tokens oder Authorization-Header in Logs; Tokens nur als SHA-256. Repo und gesamte Git-Historie: keine `.env`, Schlüssel oder Passwörter. Image: läuft als uid 10001, `find` im Container findet keine `.env`/Schlüssel (nur das CA-Bundle des Systems), `docker history` ohne Secrets (`.env` per `.dockerignore` ausgeschlossen, kommt per `env_file`). |
+| Templates/Subprozesse/SSRF | ✅ Jinja-Autoescape ohne `safe`-Filter; ffmpeg nur per `create_subprocess_exec`; keine nutzergesteuerten URLs. |
+| `uv` (pip-audit) | ⚠️ `filelock 3.32.7` (13 CVEs, Fix ab 4.0.9/4.2.1). **Nicht behebbar:** `litellm 1.108.0` (neueste Version) verlangt `filelock<4`. Wird nur indirekt über `huggingface-hub` für den Tokenizer-Cache benutzt: lokale Dateisperren im Container, keine Angriffsfläche von außen. Bei neuem litellm erneut prüfen. Sonst keine Funde. |
+| `npm audit` | ✅ Produktion: **0** (`--omit=dev`). 6 Funde (2 low, 4 moderate) nur im Build-Tooling (`vite-plugin-pwa` → `workbox-build` → `glob`/`minimatch`/`deepmerge`), laufen nie im Browser; der Fix wäre ein Downgrade von `vite-plugin-pwa` (breaking). |
+
+**Bewusst offen (begründet):**
+
+- MEDIUM: Logout löscht nur das Cookie, das JWT bleibt bis `exp` (720 h) gültig. Ein serverseitiger Widerruf bräuchte eine Sitzungstabelle oder eine `session_epoch`-Spalte samt Migration. Das Cookie ist HttpOnly und Secure; ausgeschiedene Nutzer verlieren den Zugriff ohnehin binnen 24 h über den AD-Abgleich. Upgrade-Pfad: `session_epoch` am Nutzer, Logout erhöht ihn.
+- LOW: Die Login-Bremse gilt pro Benutzername (5 Fehlversuche → 5 min), nicht pro IP. Ein Angreifer im LAN kann damit einzelne Konten kurz sperren. Die AD-eigene Sperrrichtlinie greift zusätzlich.
+- LOW: Das Upload-Budget wird pro Part gesperrt. Parallele Uploads in mehrere Parts desselben Meetings könnten `MAX_UPLOAD_MB` mehrfach ausschöpfen; die PWA lädt nie parallel in mehrere Parts.
+- LOW: Im Dev-Modus verrät die Antwortzeit, welche Dev-Nutzer es gibt. Dev ist nicht für Produktion gedacht, der Start warnt laut.
+
+### Backup & Restore (real, 2026-11-05)
+
+Produktions-Image im eigenen Compose-Projekt (`-p murmurv1`, Kopie außerhalb des Repos, `AUTH_MODE=dev`, echtes WLK und LLM), alles über HTTPS (Caddy):
+
+1. Token angelegt, `tts_meeting.ogg` per `scripts/upload.sh` → `done`. PDF und Audio heruntergeladen, SHA-256 des Transkripts notiert.
+2. `COMPOSE_FILES="-p murmurv1" scripts/backup.sh` im laufenden Betrieb → Tar mit 212 KB: `murmur.db`, `audio/<id>/part-000.ogg`, `pdf/<id>-v1-….pdf`, alle Dateien gehören `murmur`.
+3. **Totalverlust simuliert:** `docker compose down -v` (alle Volumes inkl. Caddy-CA gelöscht).
+4. `scripts/restore.sh <tar>` (neu) legt das Volume an, entpackt als uid 10001 und startet `app`, danach `docker compose up -d`.
+5. Ergebnis: Meeting `done` in der Liste, Transkript-Hash identisch, **Audio und PDF byteidentisch**, der alte API-Token funktioniert weiter, Migrationen liefen ohne Fehler, `health?deep=1` ok.
+
+Erkenntnis: Ohne Skript ist der Restore fehleranfällig. Eine alte `murmur.db-wal` würde auf die zurückgespielte Datenbank angewendet, und ein Entpacken als root hinterlässt Dateien, die der App nicht gehören. `restore.sh` deckt beides ab. Die Anleitung steht im README unter „Betrieb“.
+
+### v1.0-Kriterien aus vision.md
+
+| Kriterium | Status | Nachweis |
+|---|---|---|
+| Live-Aufnahme ≥ 4 h auf iOS und Android ohne Datenverlust bei Netzabbrüchen | ⚠️ **offen (integration03)** | Technisch belegt: verlustfreier Recorder mit IndexedDB-Puffer und Wiederaufnahme (frontend05; E2E `resume.spec.ts`: Reload mitten in der Aufnahme → Teil 0 + Teil 1 auf dem Server, Dauer stimmt); serverseitig 3:01 h ohne Textverlust, RAM flach (integration03); heute 10 s Live-Aufnahme im Produktions-Stack unter CSP. **Fehlt:** echte ≥ 4-h-Aufnahme am iPhone und am Android-Gerät inkl. Störfälle. |
+| Upload bis 2 GB, wiederaufnehmbar | ✅ | `GET /config` → `max_upload_mb: 2048`. Real über HTTPS: 200 MB in 5-MB-Slices, nach 17 Chunks abgebrochen; Server meldet `next_seq: 17`, doppelter Chunk 15 → 200 (idempotent), Lücke (30) → 409 mit `next_seq: 17`, ab 17 fortgesetzt → 209.715.200 Bytes exakt. Limit: `test_size_limit_is_413_and_leaves_no_partial_data`; UI: `file-upload.test.ts`, E2E-Upload in `core.spec.ts`. |
+| Transkript mit Sprechertrennung, umbenennbar, Namensvorschläge | ✅ | WLK mit Sortformer (integration03: 3-h-Lauf mit Sprechern); `test_suggestions_are_stored_and_unknown_labels_ignored`; frontend07 im Browser geprüft (Umbenennen wirkt sofort); E2E `core.spec.ts` (Umbenennen). |
+| Strukturiertes Protokoll mit Quellenverweisen | ✅ | Heute im Stack: Protokoll mit Themen, Beschluss, Aufgaben, offenem Punkt und nächsten Schritten, jeweils mit `refs`; `test_entries_without_valid_refs_are_dropped_and_counted`; frontend08: alle 29 Beleg-Chips markieren das richtige Segment. |
+| PDF-Export und optionaler Mailversand | ✅ | Heute: `summary.pdf` → 200 und nach Restore byteidentisch; `test_pdf_is_rendered_cached_and_follows_speaker_renames`, `test_send_mail_to_owner_with_pdf_attached`, `test_email_job_sends_mail` (aiosmtpd). Echter SMTP-Versand gehört zur Gerätematrix A11 (integration03). |
+| Übersicht inkl. Suche und Status | ✅ | `test_list_search_matches_title_substring_and_treats_wildcards_literally`, `meetings.test.ts`; frontend04 im Browser; heute Liste mit Status `done` nach Restore. |
+| Automatische Löschung von Audio nach Frist | ✅ | `test_retention_deletes_only_old_finished_audio`, `test_retention_zero_keeps_everything`, `test_audio_after_retention_is_…` (410); `GET /config` → `audio_retention_days: 30`. |
+| Docker-Compose-Stack mit HTTPS | ✅ | Heute aus dem Arbeitsstand gebaut: `docker compose up --build` → `app` healthy (uid 10001), Caddy mit interner CA auf 443, alle Abläufe oben über HTTPS. |
+
+### Prüfungen
+
+- Backend: `ruff check` und `ruff format --check` sauber, `pytest` 213 passed, 2 skipped.
+- Frontend: `lint` (5 Warnungen, schon vorher vorhanden), `typecheck`, `test` (70/70) und `build` grün.
+- Version: `backend/pyproject.toml` und `frontend/package.json` stehen auf 1.0.0 (OpenAPI meldete schon `1.0.0`).

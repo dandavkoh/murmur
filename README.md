@@ -3,7 +3,7 @@
 **Meetings aufnehmen. Protokoll bekommen.**
 Murmur ist eine mobile Web-App (PWA). Sie nimmt Termine auf oder nimmt Audiodateien entgegen, transkribiert sie im eigenen Netz, erkennt Sprecher und erstellt daraus ein **faktentreues, strukturiertes Protokoll**, auf Wunsch als PDF per Mail.
 
-> Status: in Entwicklung. Fortschritt siehe [Roadmaps](#roadmap--arbeiten-mit-ki-agenten).
+> Status: **v1.0.0**. Änderungen: [CHANGELOG.md](CHANGELOG.md) · Fortschritt: [Roadmaps](#roadmap--arbeiten-mit-ki-agenten).
 
 ---
 
@@ -132,7 +132,9 @@ LLM_API_KEY=...
 ### Betrieb
 
 - **Daten** liegen im Volume `murmur-data` (`/data`): `murmur.db`, `audio/` und `pdf/` (PDF-Cache). Der Container läuft als unprivilegierter Nutzer (uid 10001).
-- **Backup**: `scripts/backup.sh [Zielordner]` schreibt ein Tar mit konsistentem SQLite-Snapshot (`.backup`, läuft im laufenden Betrieb), `audio/` und `pdf/`. Wiederherstellen: App stoppen, Tar in das Volume entpacken, App starten.
+- **Backup**: `scripts/backup.sh [Zielordner]` schreibt ein Tar mit konsistentem SQLite-Snapshot (`.backup`, läuft im laufenden Betrieb), `audio/` und `pdf/` (Default `./backups`). Regelmäßig per Cron ausführen und das Tar außerhalb des Servers ablegen; es enthält vertrauliche Meeting-Inhalte.
+- **Restore**: `scripts/restore.sh backups/murmur-<datum>.tar` stoppt `app`, **ersetzt** Datenbank, Audio und PDF-Cache im Volume und startet `app` wieder. Auf einem neuen Host: Repo klonen, `.env` (mit demselben `SESSION_SECRET`) anlegen, `scripts/restore.sh <tar>`, dann `docker compose up -d`. API-Tokens bleiben gültig. Andere Compose-Dateien bzw. Projektname: `COMPOSE_FILES="-p name"` bzw. `COMPOSE_FILES="-f compose.yaml -f compose.dev.yaml"`.
+- **Sicherheit**: Caddy setzt HSTS, CSP und weitere Security-Header. `LDAP_USE_TLS=true` (LDAPS 636 oder StartTLS) verwenden, sobald der DC ein Zertifikat hat, sonst gehen AD-Passwörter im Klartext durchs LAN (Warnung im Log).
 - **Aufbewahrung**: Ein stündlicher Task löscht Audiodateien fertiger Meetings nach `AUDIO_RETENTION_DAYS` (Transkript und Protokoll bleiben).
 - **Herunterfahren**: Laufende Jobs werden zurückgestellt und beim nächsten Start von vorn fortgesetzt.
 - **Update**: `git pull --recurse-submodules && docker compose up --build -d`. Datenbank-Migrationen laufen automatisch.
@@ -285,7 +287,7 @@ npm run e2e           # ca. 3 Minuten; Bericht: npx playwright show-report
 ├─ compose.yaml          app + caddy (+ Profil asr)
 ├─ compose.dev.yaml      Dev-Overrides (Reload)
 ├─ Caddyfile             HTTPS-Proxy (TLS, SSE, Größenlimit)
-├─ scripts/              upload.sh (API-Beispiel), smoke.sh (Funktionstest), backup.sh, seed-meetings.sh
+├─ scripts/              upload.sh (API-Beispiel), smoke.sh (Funktionstest), backup.sh, restore.sh, seed-meetings.sh
 └─ .env.example          Konfigurationsvorlage
 ```
 

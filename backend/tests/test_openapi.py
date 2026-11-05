@@ -59,3 +59,14 @@ def test_oversized_json_body_is_rejected(client):
     r = client.post("/api/auth/login", content=b"x" * (1024 * 1024 + 1))
     assert r.status_code == 413
     assert r.json()["detail"]["code"] == "body_too_large"
+
+
+def test_only_chunk_puts_skip_the_body_limit(client):
+    big = b"x" * (1024 * 1024 + 1)
+    r = client.put("/api/meetings/00000000-0000-0000-0000-000000000000/speakers", content=big)
+    assert r.status_code == 413
+
+
+def test_body_without_content_length_is_rejected(client):
+    r = client.post("/api/auth/login", content=iter([b"{}"]))  # streamed: chunked encoding
+    assert r.status_code == 413

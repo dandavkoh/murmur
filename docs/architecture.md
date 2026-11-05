@@ -350,10 +350,10 @@ Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend0
 | `LLM_MODEL` | `openai/nvidia/Qwen3.8-27B-NVFP4` | LiteLLM-Modellstring |
 | `LLM_API_BASE` | `http://mai01.manner.local:8000/v1` | |
 | `LLM_API_KEY` | – | |
-| `LLM_CONTEXT_TOKENS` | `32768` | An das Modell/den Server anpassen |
-| `LLM_MAX_OUTPUT_TOKENS` | `4096` | |
-| `LLM_TIMEOUT_SECONDS` | `600` | |
-| `LLM_EXTRA_BODY` | – | JSON, wird unverändert durchgereicht |
+| `LLM_CONTEXT_TOKENS` | `65536` | ≤ Modell/Server; nur zusammen mit `LLM_MAX_OUTPUT_TOKENS` ändern, Verhältnis ~8:1 (65536/4096: Map-Antwort abgeschnitten, integration03) |
+| `LLM_MAX_OUTPUT_TOKENS` | `8192` | Begrenzt jede Antwort; bei Thinking-Modellen zählt das Denken mit |
+| `LLM_TIMEOUT_SECONDS` | `900` | Pro Aufruf |
+| `LLM_EXTRA_BODY` | – | JSON, wird unverändert durchgereicht. `.env.example` setzt für Qwen3/vLLM `{"chat_template_kwargs": {"enable_thinking": false}}`: mit Thinking scheitert ein 3-h-Protokoll an leerer Antwort (integration03) |
 | `LLM_EXTRA_PARAMS` | – | JSON mit weiteren LiteLLM-Parametern (z. B. `reasoning_effort`, `top_p`, `temperature`); nicht unterstützte werden verworfen (`drop_params`), Kernparameter nicht überschreibbar. Einzige Vorgabe: `temperature` 0.1, `{"temperature": null}` sendet keine |
 | `SUMMARY_LANGUAGE` | `de` | |
 | `WORKER_ENABLED` | `true` | `false` = Job-Worker nicht starten (Tests/Skripte) |
@@ -429,3 +429,4 @@ murmur/
 | 2026-11-04 | Frontend ist von Anfang an i18n-fähig (`en` + `de`, i18next); API-Fehler werden im Frontend über `detail.code` übersetzt, `message` bleibt deutscher Fallback. **Offen:** `meeting.error`/`status_detail` sowie Mail und PDF sind noch deutsch; Lösung später per Fehlercodes im Meeting und einer Sprache pro Nutzer (`Accept-Language`/Profil) | Nutzerwunsch vor Start des Frontends; Rückbau später wäre teurer als Einbau |
 | 2026-11-04 | Audio-Retention löscht `done` **und** `failed` Meetings; `GET /health?deep=1` antwortet 503, wenn DB/WLK/LLM fehlt; Größenlimit für Nicht-Chunk-Anfragen (1 MB) per ASGI-Middleware und Caddy; OpenAPI führt `BearerAuth` und `CookieAuth` als Security-Schemata | backend10: ein fehlgeschlagenes Meeting, dessen Audio weg ist, antwortet auf `retry` bereits mit 410 `audio_deleted`; ein Load-Balancer-Healthcheck braucht einen Statuscode statt Body-Auswertung |
 | 2026-11-05 | PWA-Update per `registerType: 'prompt'` statt `autoUpdate`; Offline-Start öffnet die App ohne `/auth/me`-Antwort; `GET /config` liefert zusätzlich `audio_retention_days` (additiv, nicht breaking) | frontend09: Ein automatischer Reload könnte eine Aufnahme abbrechen; Aufnahme muss offline starten können; Settings zeigen die Aufbewahrungsdauer |
+| 2026-11-05 | WLK-Server mit `--backend faster-whisper --backend-policy localagreement`, `medium`, Sortformer, `--log-level INFO` (Anleitung: [whisperlivekit.md](whisperlivekit.md)). Transkript gilt zusätzlich als verdächtig, wenn die Segmente < 50 % der Dauer abdecken (statt nur „Ende des letzten Segments“) oder ein Segment ≥ 120 s mit < 1 Zeichen/s vorkommt | integration03: Mit dem WLK-Default `simulstreaming` (Modell doppelt geladen, Beam 5) lief die geteilte 10-GB-GPU laufend in `CUDA out of memory`; WLK verwarf dabei Text stillschweigend (3-h-Lauf: ~6 % Text bei lückenlosen Zeitstempeln). Mit LocalAgreement halber GPU-Speicher, 0 OOM, Ergebnisse reproduzierbar. Die alte Prüfung hatte beide Verlustmuster akzeptiert. |

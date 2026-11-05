@@ -32,13 +32,29 @@ services:
 
   # Optional self-hosted WhisperLiveKit (NVIDIA GPU): docker compose --profile asr up --build
   # then set WLK_BASE_URL=http://whisperlivekit:8000. Source: Git submodule, not modified.
+  # Same options as the standalone server in docs/whisperlivekit.md.
   whisperlivekit:
     profiles: ["asr"]
     build:
       context: external/WhisperLiveKit
       dockerfile: Dockerfile
+      args:
+        EXTRAS: cu129,diarization-sortformer  # --diarization uses sortformer, not in the default extras
     gpus: all
-    command: ["--model", "medium", "--diarization"]
+    command:
+      - --backend
+      - faster-whisper
+      - --backend-policy
+      - localagreement  # default simulstreaming loads the model twice and ran out of GPU memory
+      - --model
+      - medium
+      - --diarization
+      - --diarization-backend
+      - sortformer
+      - --sortformer-max-speakers
+      - "4"
+      - --log-level
+      - INFO  # WLK's default DEBUG logs every recognized token (meeting content)
     volumes:
       - hf-cache:/root/.cache/huggingface/hub
     environment:

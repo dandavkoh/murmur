@@ -92,13 +92,15 @@ Alternativ ein Firmenzertifikat nutzen: `cert.pem` (inkl. Zwischenzertifikate) u
 
 ### WhisperLiveKit selbst mitstarten
 
+Ausführliche Anleitung für einen eigenen WLK-Server (Version, Optionen, Prüfen, Fehlersuche): [docs/whisperlivekit.md](docs/whisperlivekit.md). **WLK muss mit `--backend-policy localagreement` laufen.** Mit dem Default `simulstreaming` lief die GPU voll und Text ging stillschweigend verloren (integration03).
+
 Nur nötig, wenn kein separater WLK-Server läuft. Braucht eine NVIDIA-GPU mit dem NVIDIA Container Toolkit. In `.env` `WLK_BASE_URL=http://whisperlivekit:8000` setzen, dann:
 
 ```bash
 docker compose --profile asr up --build
 ```
 
-Das Profil baut WhisperLiveKit aus dem Submodul (`git submodule update --init --recursive`), startet es mit `--model medium --diarization` und legt die Modelle im Volume `hf-cache` ab.
+Das Profil baut WhisperLiveKit aus dem Submodul (`git submodule update --init --recursive`), startet es mit faster-whisper, LocalAgreement, `medium`, Sortformer-Diarisierung und `--log-level INFO` und legt die Modelle im Volume `hf-cache` ab.
 
 ### Konfiguration
 

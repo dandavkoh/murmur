@@ -67,7 +67,7 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## integration03 – Praxis- & Langzeittests
 
-**Status:** ⬜
+**Status:** 🟨
 **Ziel:** Nachweis, dass reale Meetings funktionieren.
 
 - [ ] Gerätematrix: iPhone (Safari + installierte PWA), Android (Chrome + PWA), Desktop (Chrome/Edge). Ergebnisse als Tabelle in „Notizen“.
@@ -82,7 +82,96 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 **Akzeptanz:** Alle Störfälle enden ohne Datenverlust; Fachanwender bewertet die Protokolle als brauchbar.
 
-**Notizen:** –
+**Notizen:**
+
+### Manuelle Test-Checkliste (Nutzer)
+
+Ergebnis: ✅ ok · ⚠️ geht, mit Mangel · ❌ Fehler · – nicht anwendbar. „Bemerkung“: Gerät/OS-Version, Auffälligkeiten, Meeting-ID.
+Vorbereitung: Produktivstack per HTTPS (Caddy), Root-CA auf den Geräten installiert, eigenes AD-Konto. Nach jedem Test im Meeting prüfen: Dauer stimmt mit der Uhr überein (± 5 s), Transkript ohne Lücke an der Störstelle, Audio abspielbar bis zum Ende.
+
+**A. Gerätematrix** (je Zeile ein kurzes Meeting von 3–5 min, zwei Personen sprechen)
+
+| # | Prüfpunkt | iPhone Safari | iPhone PWA | Android Chrome | Android PWA | Desktop Chrome | Desktop Edge | Bemerkung |
+|---|---|---|---|---|---|---|---|---|
+| A1 | Login (AD), Sitzung bleibt nach App-Neustart erhalten | | | | | | | |
+| A2 | PWA installieren („Zum Home-Bildschirm“ / Installieren), Icon + Splash | | | – | | – | | |
+| A3 | Mikrofon-Freigabe, Pegelanzeige bewegt sich | | | | | | | |
+| A4 | Aufnahme 5 min, Display bleibt an (Wake Lock) | | | | | | | |
+| A5 | Live-Transkript erscheint während der Aufnahme (Text + Sprecher) | | | | | | | |
+| A6 | Bildschirm sperren 1 min während Aufnahme → entsperren: Aufnahme lief weiter / Hinweis „unterbrochen“ verständlich | | | | | | | |
+| A7 | Anruf / andere App mit Mikrofon während Aufnahme → Verhalten notieren | | | | | | | |
+| A8 | Beenden → Status-Timeline bis „Fertig“, Protokoll sichtbar | | | | | | | |
+| A9 | Datei-Upload (Sprachmemo / m4a vom Gerät) | | | | | | | |
+| A10 | Audio-Player: Klick auf Segment springt an die Stelle | | | | | | | |
+| A11 | PDF öffnen/teilen, Mail kommt an (falls SMTP aktiv) | | | | | | | |
+| A12 | Sprecher umbenennen, Vorschlag übernehmen | | | | | | | |
+| A13 | Light/Dark-Modus und Sprache DE/EN umschalten | | | | | | | |
+
+**B. Langzeitaufnahme ≥ 3 h** (ein echtes Meeting oder Raum mit Radio/Podcast; Gerät am Ladekabel)
+
+| # | Messwert / Prüfpunkt | Ergebnis | Bemerkung |
+|---|---|---|---|
+| B1 | Gerät, Browser/PWA, Dauer der Aufnahme (Uhr) | | |
+| B2 | Akku-/Wärmeverhalten, Display blieb an | | |
+| B3 | Upload-Rückstand am Ende (Badge „ausstehend“) und Zeit bis „hochgeladen“ | | |
+| B4 | Dauer im Meeting = Uhrzeit-Dauer (± 5 s) | | |
+| B5 | Zeitstempel: Start/Beenden „transcribing“, „summarizing“, „done“ (Status-Timeline oder Log) | | |
+| B6 | Während der Verarbeitung: `docker stats murmur-app-1` (RAM-Spitze, CPU) | | |
+| B7 | Transkript: Lücken? Wiederholungen? Sprecher plausibel? | | |
+| B8 | Protokoll vollständig über die ganze Länge (auch Themen der letzten Stunde)? | | |
+
+**C. Störfälle** (jeweils während einer laufenden Aufnahme, ca. 3 min davor und danach weitersprechen)
+
+| # | Störfall | Erwartung | iPhone | Android | Desktop | Bemerkung |
+|---|---|---|---|---|---|---|
+| C1 | WLAN aus 2 min, dann an (mobil: Flugmodus) | Banner „Offline“, Aufnahme läuft, Rückstand wird danach hochgeladen, kein Loch | | | | |
+| C2 | WLAN aus, Aufnahme **offline beendet**, später WLAN an | Upload startet von selbst, Meeting wird verarbeitet | | | | |
+| C3 | Aufnahme **offline gestartet** (Kaltstart ohne Netz) | Aufnahme möglich, Meeting entsteht beim Online-Gehen | | | | |
+| C4 | App-Kill (aus App-Switcher wischen) nach 3 min, neu öffnen | Dialog „Aufnahme fortsetzen“ → neuer Abschnitt; nur der letzte ≤ 3-s-Chunk fehlt | | | | |
+| C5 | Tab/Browser schließen (Desktop), neu öffnen | wie C4 | – | – | | |
+| C6 | Gerät-Neustart während Aufnahme, danach App öffnen | Puffer aus IndexedDB wird hochgeladen | | | | |
+| C7 | Server-Neustart während `transcribing` (`docker compose restart app`) | Meeting läuft nach Neustart weiter bis „Fertig“ (automatisiert geprüft, s. u.) | – | – | | |
+| C8 | Server-Neustart während einer **laufenden Aufnahme** | Uploads stauen sich kurz, laufen danach weiter, kein Loch | | | | |
+
+**D. Qualitätsreview** (3 echte Protokolle, mit Fachanwender)
+
+| # | Meeting (Art, Länge, Sprecher) | Halluzinationen (Aussage ohne Beleg) | Fehlende Beschlüsse/Aufgaben | Falsche Zuordnung (Owner/Termin) | Brauchbar? (ja/nein) | Bemerkung |
+|---|---|---|---|---|---|---|
+| D1 | | | | | | |
+| D2 | | | | | | |
+| D3 | | | | | | |
+
+Bitte die Protokolle (JSON aus `GET /api/meetings/{id}/summary` oder PDF) und wenn möglich das Transkript mitliefern, damit Prompt-Änderungen begründet werden können.
+
+**Wichtig bei B7 und D:** Transkript auf **fehlenden Text** prüfen, nicht nur auf Lücken in den Zeitstempeln. Ein Segment, das viele Minuten überspannt und nur einen Satz enthält, ist verlorener Text (siehe unten).
+
+### Automatisiert geprüft (Agent, 2026-11-05)
+
+Aufbau: Produktions-Image (`docker build`), Container mit `AUTH_MODE=dev`, echtes WLK (`mai.manner.local:9020`) und echtes LLM (`mai01`, Qwen3.8-27B). Testaudio: das 92-min-Fixture `meeting_1h_de.json` per Windows-TTS (Hedda, Tonhöhe je Sprecher, 500 ms Pausen) vertont = 151 min, plus die ersten 30 min noch einmal → **3:01 h** WebM/Opus 32 kbit/s (33,6 MB). Treiber: Upload über die API, Status alle 5 s, `docker stats` mitgeschrieben.
+
+| Szenario | Ergebnis |
+|---|---|
+| **Server-Neustart während `transcribing`** (`docker kill` 60 s nach Start, `docker start`) | ✅ Beim Start „Recovered 1 interrupted job(s)“, Job wieder `queued` (ohne Backoff), Transkription von vorn, Meeting endet `done`, Audio unverändert. Zusätzlich grün: `test_worker_kill.py` (harter Kill eines echten uvicorn-Prozesses) und die Worker-/WLK-Tests (29 Tests). |
+| **WLK nicht erreichbar → Retry → Erfolg** (WLK-URL auf geschlossenen Port, nach dem ersten Fehler TCP-Weiterleitung zum echten WLK gestartet) | ✅ Versuch 1 `Connection refused` → „Neuer Versuch in 60 s“ → Versuch 2 lieferte 3× leeres Transkript (s. u.) → „Neuer Versuch in 120 s“ → Versuch 3 erfolgreich → `done`. |
+| **Langlauf 3:01 h** | Transkription **45:14 min** (4× Echtzeit, wie ausgelegt), Sprecher-Vorschläge 4:08 min, Protokoll: mit Default-Konfiguration **fehlgeschlagen** (s. u.), nach Korrektur per „Erneut versuchen“ 43 s. Container-RAM **226–251 MiB**, flach über die ganze Laufzeit (kein Leck); CPU im Mittel 12 % (ffmpeg-Spitzen bis 213 %), während des Protokolls ~0 % (wartet aufs LLM). `/data` danach 35 MB. |
+| **Protokoll-Dauer 3 h** (ohne WLK: Fixture verdoppelt, 2004 Segmente, ~68k Tokens, direkt `summarize.build`) | 32768/4096, Thinking aus: 5 Abschnitte + Reduce in **373 s**, Ergebnis vollständig. Thinking an: scheitert am ersten Abschnitt. 65536/4096, Thinking aus: Map-Antwort **abgeschnitten** → scheitert. |
+
+**Befunde**
+
+1. **Thinking frisst die Ausgabe (behoben per Default).** Ohne `LLM_EXTRA_BODY` denkt Qwen3 und verbraucht die 4096 Ausgabe-Tokens; die Antwort ist leer → „Das Protokoll konnte nicht erstellt werden“. Reproduziert beim 3-h-Fixture und beim echten 3-h-Lauf (sogar mit nur 52 Segmenten, Single-Pass). Das 10-min-Meeting lief zufällig durch. **Änderung:** `.env.example` setzt jetzt `LLM_EXTRA_BODY={"chat_template_kwargs": {"enable_thinking": false}}` (passend zum dort eingetragenen Modell; der Code bleibt anbieterneutral), architecture.md §12 ergänzt. **Die produktive `.env` muss das ebenfalls bekommen.**
+2. **Neue Defaults `LLM_CONTEXT_TOKENS=65536`, `LLM_MAX_OUTPUT_TOKENS=8192`, `LLM_TIMEOUT_SECONDS=900`** (`config.py`, `.env.example`, §12). 4096 ist kein Limit des Modells (vLLM meldet `max_model_len` 262144), sondern unser `max_tokens`. 65536/4096 scheiterte, weil die doppelt so großen Map-Abschnitte mehr Einträge liefern, als in 4096 Tokens passen. 65536/8192 hält das Verhältnis von 32768/4096, das funktionierte (~8:1), und halbiert die Zahl der Abschnitte. Erwarteter Nutzen: weniger Doppelungen im Reduce (36 Aufgaben beim 3-h-Lauf). Timeout: gemessen 35–120 s pro Abschnitt bei 4096; bei doppelter Ausgabe ~70–240 s, 900 s lässt Luft bei geteiltem GPU-Server. **Auf Wunsch nicht mit dem echten LLM nachgemessen**, das passiert mit den Feldtests.
+3. **WLK verlor Text, ohne dass wir es merkten (behoben).** Der gemeinsam genutzte WLK-Server lieferte für dieselbe Datei mal 4, mal 1, mal 0 Segmente (WAV wie WebM, 1×, 2× und 4× Einspeisetempo, `auto` wie `de`; der Batch-Endpunkt genauso: 0, 0, 2). In WLKs Meldungen steht dann `remaining_time_transcription_policy` ≈ gesamte Audiolänge: Das Audio wurde verarbeitet, aber nie freigegeben („committed“), und am Ende verwirft WLK diese Tokens. Folgen in unseren Läufen:
+   - 3-h-Lauf: 52 Segmente, Zeitstempel lückenlos von 0:00 bis 2:54 h, aber nur **4.650 von ~73.000 Zeichen (≈ 6 %)**. Segment 2 reicht von 2:19 min bis 2:25:55 h und enthält einen Satz. Die Plausibilitätsprüfung (`_suspicious`: Ende des letzten Segments ≥ 50 % der Dauer) hat das als gültig akzeptiert, das Protokoll beschreibt nur Anfang und Ende des Meetings.
+   - Neustart-Szenario: akzeptiertes Transkript deckt nur 3:32–8:01 min von 10 min ab.
+   - Die Neu-Anforderungen (`SUSPECT_RERUNS`) laufen direkt hintereinander, oft innerhalb von Sekunden. In einer schlechten Phase des Servers scheitern dann alle drei.
+   Ob echte Aufnahmen genauso betroffen sind (TTS ist monoton, eine Stimme), zeigt erst der Feldtest. Der Fehler liegt im WLK-Server, nicht im Client.
+   **Ursache (Server-Log auf `mai`, per SSH geprüft):** ~22.000 × `CUDA failed with error out of memory` im faster-whisper-Encoder, alle im Zeitfenster der Testläufe. Der Server lief mit dem WLK-Default `--backend-policy simulstreaming`: Das Modell liegt dort **doppelt** im GPU-Speicher (faster-whisper als Encoder plus das PyTorch-Modell für WLKs eigenen Decoder, Beam 5), WLK belegte 4,3 GB, dazu 2 GB eines anderen Dienstes (`pyInvoice2Data`) auf der 10-GB-RTX-3080. WLK fängt den OOM pro Schritt ab, liefert dafür keinen Text und schiebt das Audio trotzdem aus dem Fenster. Daher der zufällige Verlust (auch im Batch-Endpunkt). Der vermutete Upstream-Bug #467 war es nicht: Der Klon (`13ee851`, Image vom 3.11.) enthält den Fix bereits.
+   **Behoben:** In `/root/code/WhisperLiveKit/compose.mai.yml` (Backup `compose.mai.yml.bak-*` daneben) `--backend-policy localagreement` ergänzt und `--log-level DEBUG` → `INFO` (DEBUG schrieb jedes Token, also Gesprächsinhalte, ins Log), Container neu erstellt. Ergebnis: WLK 2,2 statt 4,3 GB, GPU-Spitze des Rechners 5,0 von 10 GB, **0 OOM**. Dieselbe 3-min-Datei 6× gestreamt: jedes Mal voller Text (1.208–1.242 Zeichen; vorher 0–4 Segmente, meist leer). Batch-Endpunkt 3× identisch (1.214 Zeichen). Der 3-h-Lauf wird mit dem korrigierten Server wiederholt (Ergebnis folgt).
+   **Repo-Seite:** `worker._suspicious` erkennt jetzt beide beobachteten Verlustmuster: Die Segmente decken < 50 % der Dauer ab, oder ein Segment ≥ 120 s enthält < 1 Zeichen/s. Bisher zählte nur das Ende des letzten Segments. Beide Fälle sind als Tests hinterlegt (`test_wlk.py`). Neue Anleitung [docs/whisperlivekit.md](whisperlivekit.md) (Konfiguration, Prüfen, Aktualisieren, Fehlersuche, mehr als 4 Sprecher per diart). Das WLK-Profil in `compose.yaml` war so nicht startfähig: `--diarization` braucht das Extra `diarization-sortformer`. Es nutzt jetzt dieselben Optionen wie der Server. Eintrag in architecture.md §14.
+4. **Wiederholversuche bei WLK-Ausfall sind kurz.** `JOB_MAX_ATTEMPTS=3` mit 60 s/120 s Backoff überbrückt nur ~3 min Ausfall, danach `failed` (Audio bleibt erhalten, „Erneut versuchen“ geht). Vorschlag nach den Feldergebnissen: 5 Versuche (60/120/240/480 s ≈ 15 min).
+5. Der Speicher des `app`-Containers hängt nicht von der Meetinglänge ab (Streaming über ffmpeg-Pipe). Ein eigenes Speicherlimit ist für v1.0 nicht nötig.
+
+Messdaten (CSV, Protokolle) liegen nur im Scratchpad der Agent-Session und nicht im Repo. `ruff` und `pytest` sind grün (209 Tests). `test_live.py::test_snapshot_is_replayed_to_a_new_sse_client` lief einmal unter Last (parallel zum WLK-Langlauf) in einen Timeout; allein dreimal und im zweiten Gesamtlauf grün.
 
 ---
 

@@ -56,9 +56,9 @@ class Settings(BaseSettings):
     llm_model: str = "openai/nvidia/Qwen3.8-27B-NVFP4"
     llm_api_base: str = "http://mai01.manner.local:8000/v1"
     llm_api_key: str | None = None
-    llm_context_tokens: int = 32768
-    llm_max_output_tokens: int = 4096
-    llm_timeout_seconds: int = 600
+    llm_context_tokens: int = 65536
+    llm_max_output_tokens: int = 8192
+    llm_timeout_seconds: int = 900
     llm_extra_body: dict[str, Any] | None = None  # JSON object, passed through unchanged
     # JSON object of further LiteLLM parameters, e.g. {"reasoning_effort": "low", "top_p": 0.9};
     # LiteLLM maps them per provider and drops those the model does not support. The only

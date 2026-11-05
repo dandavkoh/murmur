@@ -46,7 +46,12 @@ NO_SPEECH_MESSAGE = "Im Audio wurde keine Sprache erkannt."
 # spike; the same file works on the next call), so such a result is re-requested right away.
 SUSPECT_RERUNS = 2
 SUSPECT_MIN_DURATION_S = 120  # coverage is only judged on audio at least this long
-SUSPECT_MIN_COVERAGE = 0.5  # transcript must reach this fraction of the audio length
+SUSPECT_MIN_COVERAGE = 0.5  # segments must span this fraction of the audio length
+# WLK's decoder can stop emitting text while diarization goes on: one segment then spans hours
+# with a single sentence (integration03; speech is ~12 chars/s). Silence is not affected, WLK
+# reports it as separate pause lines.
+STALL_SEGMENT_S = 120
+STALL_MAX_CHARS_PER_S = 1.0
 
 
 class JobError(Exception):
@@ -341,10 +346,19 @@ def _save_transcript(meeting_id: str, result: wlk.Transcript) -> None:
         db.commit()
 
 
+def _stalled(seg: wlk.Segment) -> bool:
+    length = seg.end_s - seg.start_s
+    return length >= STALL_SEGMENT_S and len(seg.text) / length < STALL_MAX_CHARS_PER_S
+
+
 def _suspicious(result: wlk.Transcript) -> bool:
+    """Empty, mostly uncovered, or holding a segment where WLK stopped producing text."""
     if not result.segments:
         return True
-    covered = result.segments[-1].end_s / result.duration_s if result.duration_s else 1.0
+    if any(_stalled(seg) for seg in result.segments):
+        return True
+    spoken = sum(seg.end_s - seg.start_s for seg in result.segments)
+    covered = spoken / result.duration_s if result.duration_s else 1.0
     return result.duration_s >= SUSPECT_MIN_DURATION_S and covered < SUSPECT_MIN_COVERAGE
 
 

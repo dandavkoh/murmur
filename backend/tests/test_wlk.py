@@ -223,9 +223,28 @@ async def test_permanently_empty_transcript_fails_with_no_speech_message(client,
     assert fake.sessions == get_settings().job_max_attempts * (worker.SUSPECT_RERUNS + 1)
 
 
+def seg(start: float, end: float, chars_per_s: float = 12.0) -> wlk.Segment:
+    return wlk.Segment(start, end, "A", "x" * int((end - start) * chars_per_s))
+
+
 def test_suspicious_means_empty_or_cut_off_on_long_audio():
-    seg = lambda end: wlk.Segment(0, end, "A", "x")  # noqa: E731
     assert worker._suspicious(wlk.Transcript([], 10, None))
-    assert not worker._suspicious(wlk.Transcript([seg(5)], 10, None))
-    assert worker._suspicious(wlk.Transcript([seg(100)], 600, None))
-    assert not worker._suspicious(wlk.Transcript([seg(500)], 600, None))
+    assert not worker._suspicious(wlk.Transcript([seg(0, 5)], 10, None))
+    assert worker._suspicious(wlk.Transcript([seg(0, 100)], 600, None))
+    assert not worker._suspicious(wlk.Transcript([seg(0, 500)], 600, None))
+
+
+def test_suspicious_when_text_covers_only_a_middle_part():
+    # integration03, server restart run: the accepted transcript held only 3:32-8:01 of 10 min
+    assert worker._suspicious(wlk.Transcript([seg(212, 330), seg(330, 481)], 600, None))
+    # pauses between turns are fine
+    turns = [seg(t, t + 50) for t in range(0, 600, 60)]
+    assert not worker._suspicious(wlk.Transcript(turns, 600, None))
+
+
+def test_suspicious_when_a_long_segment_holds_almost_no_text():
+    # integration03, 3 h run: one segment from 2:19 min to 2:25:55 h with a single sentence
+    stalled = wlk.Segment(139, 8755, "A", "Aber gut, das ist jetzt nicht unser Thema.")
+    assert worker._suspicious(wlk.Transcript([seg(1, 134), stalled, seg(8755, 10444)], 10883, None))
+    # a long monologue at normal speed is not a stall
+    assert not worker._suspicious(wlk.Transcript([seg(0, 300)], 300, None))

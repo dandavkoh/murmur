@@ -43,7 +43,7 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 - Icons sind generierte Platzhalter (Aurora-Wellenform), Austausch gegen ein richtiges Logo möglich.
 - Nur die Tokens, die die Hülle braucht, sind in `styles/index.css`; das vollständige Design-System (Light-Theme, Radien, Schatten) folgt in frontend02.
 - Lighthouse „installable“ nicht gemessen; Manifest, Icons (inkl. maskable) und Service-Worker werden vom Build erzeugt.
-- Routen sind Stubs; `/login`-Redirect bei 401 ist verdrahtet (`setUnauthorizedHandler`), der Login-Screen folgt in frontend03.
+- Routen sind Stubs; `/login`-Redirect bei 401 ist verdrahtet (`setUnauthorizedHandler`).
 
 
 ---

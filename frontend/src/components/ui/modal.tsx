@@ -6,6 +6,9 @@ import { cx } from "../../lib/cx";
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
+/** Last focused element outside any dialog: where focus goes back to when the modal chain closes. */
+let lastTrigger: HTMLElement | null = null;
+
 interface ModalProps {
   open: boolean;
   onClose: () => void;
@@ -34,9 +37,18 @@ function ModalBody({
   // Stable ref callback: open as modal on mount, hand focus back to the opener on unmount.
   const attach = useCallback((el: HTMLDialogElement | null) => {
     if (!el) return;
-    const opener = document.activeElement as HTMLElement | null;
+    // A modal opened from inside another one (menu -> rename) must return focus to the original
+    // trigger, not to the button of the dialog that is about to unmount.
+    const active = document.activeElement as HTMLElement | null;
+    if (active && !active.closest("dialog")) lastTrigger = active;
+    const opener = lastTrigger;
     if (!el.open) el.showModal();
-    return () => opener?.focus?.();
+    // showModal() focuses the first control (the close button); React's autoFocus runs before the
+    // dialog is open and does nothing, so inputs opt in with data-autofocus.
+    el.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
   }, []);
 
   return (

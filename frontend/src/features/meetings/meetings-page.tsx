@@ -231,7 +231,7 @@ export function MeetingsPage() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={200}
-            autoFocus
+            data-autofocus
             required
           />
           {renameError && (

@@ -146,6 +146,12 @@ export class RecorderController {
     let sessions: SessionRecord[];
     try {
       sessions = await this.store.listSessions();
+      // Finish moves a crash interrupted before anything else looks at these recordings.
+      const interrupted = sessions.filter((s) => s.promotedTo && isLocalId(s.meetingId));
+      for (const s of interrupted) {
+        if (await this.claim(s.meetingId)) await this.promote(s.meetingId, s).catch(() => {});
+      }
+      if (interrupted.length > 0) sessions = await this.store.listSessions();
       const known = new Set(sessions.map((s) => s.meetingId));
       for (const id of await this.store.listChunkedMeetings()) {
         if (!known.has(id)) sessions.push(await this.recover(id));
@@ -497,7 +503,16 @@ export class RecorderController {
       for (let attempt = 1; ; attempt++) {
         try {
           const title = this.snap.meetingId === localId ? this.snap.title : session.title;
-          const meeting = await createMeeting(session.mime, title);
+          let meeting: Meeting | null = null;
+          if (session.promotedTo) {
+            // A move that was interrupted by a crash: the meeting exists already.
+            try {
+              meeting = await api<Meeting>(`/meetings/${session.promotedTo}`);
+            } catch (e) {
+              if (!(e instanceof ApiError) || e.status !== 404) throw e;
+            }
+          }
+          meeting ??= await createMeeting(session.mime, title);
           // Serialised with the chunk writes: nothing is written under either id meanwhile.
           const done = this.writeChain.then(() => this.rekey(localId, meeting));
           this.writeChain = done.catch(() => {});
@@ -518,7 +533,9 @@ export class RecorderController {
 
   /** Moves chunks and session from the local id to the server's id, copy first, delete after. */
   private async rekey(localId: string, meeting: Meeting): Promise<void> {
-    const base = await this.sessionOf(localId);
+    const { promotedTo: _marker, ...base } = await this.sessionOf(localId);
+    // Marker first: from here on a crash resumes this move instead of creating another meeting.
+    await this.store.putSession({ ...base, promotedTo: meeting.id });
     const chunks = await this.store.listChunks(localId);
     for (const key of chunks) {
       const data = await this.store.getChunk(key);

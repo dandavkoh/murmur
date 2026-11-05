@@ -18,9 +18,13 @@ export function BottomNav({ items, ariaLabel }: { items: readonly NavItem[]; ari
       aria-label={ariaLabel}
       className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-sheet border border-border bg-surface/75 px-2 shadow-sheet backdrop-blur-xl"
     >
-      <ul className="flex items-end justify-around">
+      {/* Equal columns: the middle item sits exactly in the centre whatever the label widths. */}
+      <ul
+        className="grid items-end"
+        style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+      >
         {items.map(({ to, label, icon: Icon, primary }) => (
-          <li key={to}>
+          <li key={to} className="flex justify-center">
             <NavLink
               to={to}
               end={to === "/"}

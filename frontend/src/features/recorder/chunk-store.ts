@@ -20,6 +20,11 @@ export interface SessionRecord {
   elapsedMs: number;
   /** "recording" until the user taps stop; "stopped" = audio complete, only `finish` is missing. */
   phase: "recording" | "stopped";
+  /**
+   * Local recordings only: the server meeting this one is being moved to. Written before the
+   * move starts, so a crash halfway resumes it instead of creating a second meeting.
+   */
+  promotedTo?: string;
 }
 
 /** The persistence the uploader needs; IndexedDB in the app, a Map in tests. */

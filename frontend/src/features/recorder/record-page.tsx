@@ -20,7 +20,6 @@ export function RecordPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { state, controller } = useRecorder();
-  const elapsed = useElapsedMs(state);
   const glowRef = useRef<HTMLDivElement>(null);
   const [confirmStop, setConfirmStop] = useState(false);
 
@@ -94,13 +93,7 @@ export function RecordPage() {
           />
         </div>
 
-        <p
-          role="timer"
-          aria-label={t("recorder.elapsed")}
-          className="font-display text-display font-semibold tabular-nums"
-        >
-          {formatDuration(elapsed / 1000)}
-        </p>
+        <ElapsedTimer baseMs={state.baseMs} runningSince={state.runningSince} />
         <p className="text-sm text-muted" role="status">
           {phaseText}
         </p>
@@ -260,5 +253,20 @@ function UploadStatus({
     <Badge tone="success" className="self-center">
       <CircleCheck className="size-3.5" aria-hidden /> {t("recorder.upload.saved")}
     </Badge>
+  );
+}
+
+/** Own component: only this re-renders while the clock runs, not the whole page. */
+function ElapsedTimer(props: { baseMs: number; runningSince: number | null }) {
+  const { t } = useTranslation();
+  const elapsed = useElapsedMs(props);
+  return (
+    <p
+      role="timer"
+      aria-label={t("recorder.elapsed")}
+      className="font-display text-display font-semibold tabular-nums"
+    >
+      {formatDuration(elapsed / 1000)}
+    </p>
   );
 }

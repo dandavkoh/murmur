@@ -60,6 +60,28 @@
     "done": "Ready",
     "failed": "Failed"
   },
+  "meetings": {
+    "search": "Search meetings",
+    "uploadFile": "Upload file",
+    "progress": "Processing progress",
+    "actionsFor": "Actions for {{title}}",
+    "groups": { "today": "Today", "week": "This week", "older": "Older" },
+    "empty": {
+      "title": "No meetings yet",
+      "body": "Record a meeting or upload an audio file to get started."
+    },
+    "noResults": { "title": "No matches", "body": "No meeting title contains “{{query}}”." },
+    "loadError": "Meetings could not be loaded",
+    "rename": "Rename",
+    "titleLabel": "Title",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "deleteTitle": "Delete meeting?",
+    "deleteBody": "“{{title}}” with its recording and minutes will be removed for good.",
+    "renamed": "Meeting renamed.",
+    "deleted": "Meeting deleted."
+  },
   "uiDemo": {
     "title": "Design system",
     "intro": "Every building block of Murmur in one place. Dev only.",

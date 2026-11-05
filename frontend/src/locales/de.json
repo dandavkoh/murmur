@@ -60,6 +60,28 @@
     "done": "Fertig",
     "failed": "Fehlgeschlagen"
   },
+  "meetings": {
+    "search": "Meetings durchsuchen",
+    "uploadFile": "Datei hochladen",
+    "progress": "Verarbeitungsfortschritt",
+    "actionsFor": "Aktionen für {{title}}",
+    "groups": { "today": "Heute", "week": "Diese Woche", "older": "Älter" },
+    "empty": {
+      "title": "Noch keine Meetings",
+      "body": "Nimm ein Meeting auf oder lade eine Audiodatei hoch, um loszulegen."
+    },
+    "noResults": { "title": "Keine Treffer", "body": "Kein Meeting-Titel enthält „{{query}}“." },
+    "loadError": "Meetings konnten nicht geladen werden",
+    "rename": "Umbenennen",
+    "titleLabel": "Titel",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "delete": "Löschen",
+    "deleteTitle": "Meeting löschen?",
+    "deleteBody": "„{{title}}“ wird samt Aufnahme und Protokoll endgültig entfernt.",
+    "renamed": "Meeting umbenannt.",
+    "deleted": "Meeting gelöscht."
+  },
   "uiDemo": {
     "title": "Design-System",
     "intro": "Alle Bausteine von Murmur an einem Ort. Nur für die Entwicklung.",

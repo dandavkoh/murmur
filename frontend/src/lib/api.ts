@@ -14,7 +14,7 @@ export class ApiError extends Error {
   /** Translated via errors.<code>; unknown codes fall back to the server message. */
   get userMessage(): string {
     const key = `errors.${this.code}` as ParseKeys;
-    return i18n.exists(key) ? i18n.t(key) : this.message || i18n.t("errors.unknown");
+    return i18n.exists(key) ? String(i18n.t(key)) : this.message || i18n.t("errors.unknown");
   }
 }
 

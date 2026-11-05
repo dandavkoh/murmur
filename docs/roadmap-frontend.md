@@ -105,19 +105,29 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## frontend04 – Meeting-Übersicht
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Startseite mit allen eigenen Meetings, laufenden und vergangenen.
 
-- [ ] Liste gruppiert („Heute“, „Diese Woche“, „Älter“), Karte mit Titel, Datum, Dauer, `StatusChip` (mit Shimmer bei laufenden Jobs), Fortschritt
-- [ ] Suche (Titel), Infinite Scroll (Cursor)
-- [ ] Polling nur solange etwas läuft (`refetchInterval` bedingt)
-- [ ] Großer, animierter Aufnahme-FAB + sekundäre Aktion „Datei hochladen“
-- [ ] Empty State mit Illustration/Animation, Skeletons beim Laden
-- [ ] Swipe/Long-Press-Menü: Umbenennen, Löschen (mit Bestätigung)
+- [x] Liste gruppiert („Heute“, „Diese Woche“, „Älter“), Karte mit Titel, Datum, Dauer, `StatusChip` (mit Shimmer bei laufenden Jobs), Fortschritt
+- [x] Suche (Titel), Infinite Scroll (Cursor)
+- [x] Polling nur solange etwas läuft (`refetchInterval` bedingt)
+- [x] Großer, animierter Aufnahme-FAB + sekundäre Aktion „Datei hochladen“
+- [x] Empty State mit Illustration/Animation, Skeletons beim Laden
+- [x] Swipe/Long-Press-Menü: Umbenennen, Löschen (mit Bestätigung)
 
 **Akzeptanz:** Liste aktualisiert sich selbst, wenn ein Meeting im Hintergrund fertig wird; flüssig bei 200+ Meetings.
 
-**Notizen:** –
+**Notizen:**
+- Neu: `features/meetings/` (`meetings.ts` mit `useMeetings`/Rename/Delete, `groupByAge`, `pollInterval`; `meeting-card.tsx`; `meetings-page.tsx`) und `scripts/seed-meetings.sh` (legt per API N leere Testmeetings an, `MURMUR_URL=http://localhost:8001 scripts/seed-meetings.sh 220`). Route `/` zeigt jetzt die Übersicht.
+- Polling: `refetchInterval` liefert 5 s, solange ein geladenes Meeting `uploading`, `queued`, `transcribing` oder `summarizing` ist, sonst `false`. `recording` zählt nicht dazu, sonst würde eine vergessene Aufnahme ewig pollen. TanStack Query pollt zudem nicht im Hintergrund-Tab. Im Browser geprüft: Meeting per DB auf „transcribing“ und dann „done“ gesetzt, die Liste folgt ohne Reload; im Leerlauf 0 Requests an `/api/meetings` in 12 s.
+- Performance: Seiten à 30 per Cursor, IntersectionObserver-Sentinel (600 px Vorlauf). Off-Screen-Karten überspringen Layout und Paint per `content-visibility: auto` (Plattform statt Virtualisierungs-Library). Mit 224 Meetings ca. 3.400 DOM-Knoten, flüssig. Der Fortschrittsbalken animiert nur `transform`. Das Einblenden staffelt nur die ersten 10 Karten.
+- Abweichung FAB: Der erhöhte Aufnahme-Button im Bottom-Dock ist der Aufnahme-FAB (immer in Daumenreichweite, ein zweiter würde ihn doppeln). Im Empty State gibt es zusätzlich den großen `RecordButton`. „Datei hochladen“ ist ein Button im Seitenkopf.
+- Abweichung Menü: Statt Swipe gibt es einen „⋯“-Button (44 px) plus Long-Press (`contextmenu`) auf der Karte; beides öffnet ein Sheet mit Umbenennen (Sheet mit Eingabe) und Löschen (Dialog mit Bestätigung). Swipe-Gesten kollidieren mit Scrollen und sind nicht per Tastatur erreichbar.
+- Suche ist lokaler State mit 300 ms Debounce (kein URL-Parameter). Die Suche läuft serverseitig (`q`), der Cache ist pro Suchbegriff.
+- `ApiError.userMessage` gibt jetzt `String(...)` zurück: Mit verschachtelten Locale-Gruppen (`meetings.groups.*`) wird der Rückgabetyp von `t(key)` zu einer Union mit Objekten.
+- Im Browser bei 375 px geprüft (Dev-User alice, Backend auf 8001): Liste, Skeleton, Infinite Scroll, Umbenennen, Löschen, Suche ohne Treffer, Empty State (bob). Dark/Light und Desktop nicht erneut geprüft. Reduced Motion nur per Code.
+- Beobachtung: Ein per API angelegtes Meeting ohne Audio steht auf `uploading`, nicht `recording`. Der Seed-Status wurde für die Tests direkt in der SQLite-DB umgesetzt.
+- Biome meldet weiterhin nur die 5 bekannten `!important`-Warnungen.
 
 ---
 

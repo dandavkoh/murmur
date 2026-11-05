@@ -273,5 +273,58 @@
     "emptyTitle": "No meetings yet",
     "emptyBody": "Record a meeting or upload an audio file to get started.",
     "emptyAction": "Start recording"
+  },
+  "timeline": {
+    "label": "Processing steps",
+    "uploaded": "Uploaded",
+    "transcribing": "Transcribing",
+    "speakers": "Telling speakers apart",
+    "summarizing": "Writing the minutes",
+    "done": "Done",
+    "failed": "Processing failed",
+    "retry": "Try again"
+  },
+  "detail": {
+    "tabs": "Meeting sections",
+    "tab": {
+      "protocol": "Minutes",
+      "transcript": "Transcript",
+      "speakers": "Speakers"
+    },
+    "notYet": "Available as soon as the transcription is done.",
+    "protocolSoon": "The minutes view arrives with the next update.",
+    "notFound": {
+      "title": "Meeting not found",
+      "back": "Back to meetings"
+    }
+  },
+  "transcript": {
+    "label": "Transcript",
+    "search": "Search in transcript",
+    "noMatches": "Nothing in the transcript matches “{{query}}”.",
+    "jump": "Play from {{time}}",
+    "empty": {
+      "title": "No transcript",
+      "body": "This meeting has no spoken text."
+    }
+  },
+  "player": {
+    "label": "Meeting audio",
+    "deleted": "The audio has been deleted. The transcript is still available."
+  },
+  "speakers": {
+    "unnamed": "Speaker {{label}}",
+    "share": "{{percent}} % of the talking",
+    "listen": "Listen to {{name}}",
+    "listenShort": "Listen",
+    "suggestion": "Looks like {{name}}",
+    "accept": "Accept",
+    "nameLabel": "Name",
+    "nameHint": "Renaming changes the transcript and the minutes everywhere.",
+    "saved": "Name saved.",
+    "empty": {
+      "title": "No speakers",
+      "body": "No speakers were recognised in this meeting."
+    }
   }
 }

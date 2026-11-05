@@ -28,6 +28,7 @@ from app.models import (
     Meeting,
     MeetingSource,
     MeetingStatus,
+    Segment,
     utcnow,
 )
 
@@ -97,6 +98,14 @@ class PartOut(BaseModel):
     next_seq: int = Field(description="The next chunk the server expects")
     bytes: int
     closed: bool
+
+
+class SegmentOut(BaseModel):
+    idx: int = Field(description="Segment number; `refs` like `S0042` in the summary point at it")
+    start_s: float
+    end_s: float
+    speaker: str | None = Field(description="Anonymous label (`A`, `B`, …)")
+    text: str
 
 
 class ChunkAck(BaseModel):
@@ -366,6 +375,19 @@ async def finish_meeting(meeting: OwnedMeeting, db: SessionDep) -> Meeting:
     db.refresh(meeting)
     live.close(meeting.id)
     return meeting
+
+
+@router.get(
+    "/{meeting_id}/transcript",
+    summary="Transcript segments",
+    description="All segments in time order; empty until transcription has finished.",
+    response_model=list[SegmentOut],
+    responses=error_responses(401, 404),
+)
+def get_transcript(meeting: OwnedMeeting, db: SessionDep) -> list[Segment]:
+    return list(
+        db.exec(select(Segment).where(Segment.meeting_id == meeting.id).order_by(col(Segment.idx)))
+    )
 
 
 @router.get(

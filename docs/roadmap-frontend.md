@@ -213,17 +213,28 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## frontend07 – Meeting-Detail, Transkript & Sprecher
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Status verfolgen, Transkript lesen, Sprecher benennen.
 
-- [ ] Detail-Screen mit Tabs „Protokoll“ · „Transkript“ · „Sprecher“; Kopf mit Titel (inline editierbar), Datum, Dauer
-- [ ] Status-Timeline (Hochgeladen → Transkription → Sprecher → Zusammenfassung → Fertig) mit Live-Updates per SSE, Fehlerzustand + „Erneut versuchen“
-- [ ] Transkript: virtualisierte Liste, farbige Sprecher-Avatare, Zeitstempel, Suche im Text; Audio-Player (sticky) mit Sync (Klick auf Segment → springen, aktuelles Segment hervorgehoben); Hinweis, wenn Audio bereits gelöscht
-- [ ] Sprecher: Karte je Sprecher mit Redeanteil, Beispielzitaten, Hörprobe, LLM-Vorschlag (übernehmen mit einem Tap), Namensfeld mit AD-Autocomplete (`/directory/search`)
+- [x] Detail-Screen mit Tabs „Protokoll“ · „Transkript“ · „Sprecher“; Kopf mit Titel (inline editierbar), Datum, Dauer
+- [x] Status-Timeline (Hochgeladen → Transkription → Sprecher → Zusammenfassung → Fertig) mit Live-Updates per SSE, Fehlerzustand + „Erneut versuchen“
+- [x] Transkript: virtualisierte Liste, farbige Sprecher-Avatare, Zeitstempel, Suche im Text; Audio-Player (sticky) mit Sync (Klick auf Segment → springen, aktuelles Segment hervorgehoben); Hinweis, wenn Audio bereits gelöscht
+- [x] Sprecher: Karte je Sprecher mit Redeanteil, Beispielzitaten, Hörprobe, LLM-Vorschlag (übernehmen mit einem Tap), Namensfeld mit AD-Autocomplete (`/directory/search`)
 
 **Akzeptanz:** Nutzer kann App während der Verarbeitung schließen, wieder öffnen und sieht den korrekten Status; Umbenennen wirkt sofort in Transkript und Protokoll.
 
-**Notizen:** –
+**Notizen:**
+- Neu: `features/meeting-detail/` mit `meeting-detail.ts` (Queries, SSE-Hook, Mutationen), `detail-page.tsx` (Kopf mit inline editierbarem Titel, Tabs per `?tab=`), `status-timeline.tsx`, `audio-bar.tsx`, `transcript-tab.tsx`, `speakers-tab.tsx`; dazu `lib/speakers.ts` (`speakerName`, `replaceSpeakerRefs` für `@A`, wird in frontend08 für das Protokoll genutzt) und `subscribeEvents` in `lib/sse.ts` (`subscribeLive` bleibt als Wrapper). Neue Dependency: `@tanstack/react-virtual` (Virtualisierung der Transkriptliste, gleiches Ökosystem wie TanStack Query).
+- **Backend-Ergänzung:** `GET /meetings/{id}/transcript` stand in architecture.md §4, existierte aber nicht. Jetzt als schlanke, nur lesende Route in `routes/meetings.py` (Segmente nach `idx`, leer vor der Transkription), mit Test und Zeile in der Ownership-Matrix. `api-types.ts` neu erzeugt.
+- SSE: Solange das Meeting nicht `done` ist, hält die Seite einen `EventSource` offen. Der Server schickt zuerst einen Snapshot, deshalb zeigt eine neu geöffnete Seite sofort den echten Stand. Bei jedem Statuswechsel werden Transkript, Sprecher und die Liste neu geladen. `done` schließt die Verbindung.
+- Timeline: Das Backend kennt „Sprecher unterscheiden“ nicht als eigenen Status; der Schritt gilt als erledigt, sobald `summarizing` läuft. Bei `failed` weiß das Backend nicht, wo es scheiterte; die Timeline zeigt nur „Hochgeladen“ als sicher und darunter Fehlertext (`meeting.error`) und „Erneut versuchen“ (`POST /retry`).
+- Transkript: Fensterbasierte Virtualisierung (variable Zeilenhöhe per `measureElement`), Sprecherkopf nur beim Wechsel, Suche über Text und Sprechername (Treffer sind sofort gefiltert), aktuelles Segment per Binärsuche (`activeSegment`, Vitest), Klick springt und startet das Audio. Die Liste scrollt der Wiedergabe nur nach, wenn das aktuelle Segment außerhalb des Sichtbaren liegt. Ist das Audio gelöscht (`audio_deleted_at`), zeigt der Player einen Hinweis und Zeilen sind reiner Text.
+- Sprecher: Karte mit Redeanteil, Zitaten, „Anhören“ (längstes Segment des Sprechers), LLM-Vorschlag mit „Übernehmen“ (ein Tap) und Namensfeld. Das AD-Autocomplete ist ein natives `<datalist>` mit entprellter `/directory/search`-Abfrage (ab 2 Zeichen; Fehler bedeuten nur „keine Vorschläge“). Umbenennen schreibt die PUT-Antwort in den Query-Cache, Transkript und Karten lesen daraus: wirkt sofort überall.
+- Der Protokoll-Tab ist bis frontend08 ein Platzhalter (`ponytail`-Kommentar im Code).
+- Im Browser geprüft (Chromium im Browser-Pane, Backend `AUTH_MODE=dev`, 390 px): `tts_meeting.ogg` hochgeladen, Seite während der Verarbeitung geöffnet und neu geladen (Status stimmt jedes Mal, SSE-Snapshot), Timeline lief live bis „Protokoll schreiben“; Transkript zeigt 3 Segmente mit Sprechern, Klick auf Segment: Audio springt auf 13,7 s, spielt, Segment hervorgehoben; Umbenennen von Sprecher A erscheint sofort im Transkript; fremder Nutzer sieht „Meeting nicht gefunden“; ein fehlgeschlagenes Meeting zeigt Fehlertext, „Erneut versuchen“ reiht es neu ein (Status „Wartet“).
+- **Nicht** geprüft: `sample_speech.wav` ist mit 3 s zu kurz für WhisperLiveKit („keine Sprache erkannt“, Meeting scheitert, das war zugleich der Test für den Fehlerzustand); stattdessen wurde `tts_meeting.ogg` benutzt. Das Meeting blieb im Test lange in „Protokoll schreiben“, daher wurden Vorschlagskarte („Übernehmen“) und fertiges Meeting nur per Code/Test, nicht visuell gesehen. Außerdem nicht geprüft: echtes AD-Autocomplete (Dev-Modus liefert `[]`), Screenshots (Pane war versteckt, Prüfung per DOM), iOS/Android, Light/Dark, Desktop-Breiten.
+- Hinweis: `test_worker_kill.py` scheiterte einmal im Gesamtlauf und besteht allein (auch auf dem alten Stand); wahrscheinlich ein Timing-Flake unter Last.
+- Biome meldet weiterhin nur die 5 bekannten `!important`-Warnungen.
 
 ---
 

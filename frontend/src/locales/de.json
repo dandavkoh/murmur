@@ -273,5 +273,58 @@
     "emptyTitle": "Noch keine Meetings",
     "emptyBody": "Nimm ein Meeting auf oder lade eine Audiodatei hoch.",
     "emptyAction": "Aufnahme starten"
+  },
+  "timeline": {
+    "label": "Verarbeitungsschritte",
+    "uploaded": "Hochgeladen",
+    "transcribing": "Transkription",
+    "speakers": "Sprecher unterscheiden",
+    "summarizing": "Protokoll schreiben",
+    "done": "Fertig",
+    "failed": "Die Verarbeitung ist fehlgeschlagen",
+    "retry": "Erneut versuchen"
+  },
+  "detail": {
+    "tabs": "Bereiche des Meetings",
+    "tab": {
+      "protocol": "Protokoll",
+      "transcript": "Transkript",
+      "speakers": "Sprecher"
+    },
+    "notYet": "Verfügbar, sobald die Transkription fertig ist.",
+    "protocolSoon": "Die Protokoll-Ansicht kommt mit dem nächsten Update.",
+    "notFound": {
+      "title": "Meeting nicht gefunden",
+      "back": "Zurück zu den Meetings"
+    }
+  },
+  "transcript": {
+    "label": "Transkript",
+    "search": "Im Transkript suchen",
+    "noMatches": "Im Transkript steht nichts zu „{{query}}“.",
+    "jump": "Ab {{time}} abspielen",
+    "empty": {
+      "title": "Kein Transkript",
+      "body": "In diesem Meeting wurde nichts gesprochen."
+    }
+  },
+  "player": {
+    "label": "Audio des Meetings",
+    "deleted": "Das Audio wurde gelöscht. Das Transkript bleibt erhalten."
+  },
+  "speakers": {
+    "unnamed": "Sprecher {{label}}",
+    "share": "{{percent}} % der Redezeit",
+    "listen": "{{name}} anhören",
+    "listenShort": "Anhören",
+    "suggestion": "Sieht nach {{name}} aus",
+    "accept": "Übernehmen",
+    "nameLabel": "Name",
+    "nameHint": "Umbenennen ändert Transkript und Protokoll überall.",
+    "saved": "Name gespeichert.",
+    "empty": {
+      "title": "Keine Sprecher",
+      "body": "In diesem Meeting wurden keine Sprecher erkannt."
+    }
   }
 }

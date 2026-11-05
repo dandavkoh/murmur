@@ -16,6 +16,8 @@ type MeetingStatus = Meeting["status"];
 export const PAGE_SIZE = 30;
 export const POLL_MS = 5_000;
 export const MEETINGS_KEY = ["meetings"] as const;
+/** Detail of one meeting: `[...MEETING_KEY, id]`. Not a prefix of MEETINGS_KEY, so list refetches skip it. */
+export const MEETING_KEY = ["meeting"] as const;
 
 /** Statuses where the backend is still working; only these keep the list polling. */
 const PROCESSING: ReadonlySet<MeetingStatus> = new Set([
@@ -83,8 +85,11 @@ export function useRenameMeeting() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title }),
       }),
-    // Not returned: the dialog should not wait for the list refetch.
-    onSuccess: () => void qc.invalidateQueries({ queryKey: MEETINGS_KEY }),
+    onSuccess: (meeting) => {
+      qc.setQueryData([...MEETING_KEY, meeting.id], meeting); // an open detail page updates at once
+      // Not returned: the dialog should not wait for the list refetch.
+      void qc.invalidateQueries({ queryKey: MEETINGS_KEY });
+    },
   });
 }
 

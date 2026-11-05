@@ -15,6 +15,7 @@ MATRIX = [
     ("GET", "/api/meetings/{meeting_id}/parts/{part}", {}),
     ("PUT", "/api/meetings/{meeting_id}/parts/{part}/chunks/{seq}", {"content": b"x"}),
     ("POST", "/api/meetings/{meeting_id}/finish", {}),
+    ("GET", "/api/meetings/{meeting_id}/transcript", {}),
     ("GET", "/api/meetings/{meeting_id}/audio", {}),
     ("POST", "/api/meetings/{meeting_id}/retry", {}),
     ("GET", "/api/meetings/{meeting_id}/events", {}),

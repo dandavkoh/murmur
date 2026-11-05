@@ -4,6 +4,7 @@ import { StubPage } from "./components/stub-page";
 import { ME_KEY } from "./features/auth/auth";
 import { LoginPage } from "./features/auth/login-page";
 import { RequireAuth } from "./features/auth/require-auth";
+import { MeetingDetailPage } from "./features/meeting-detail/detail-page";
 import { MeetingsPage } from "./features/meetings/meetings-page";
 import { RecordPage } from "./features/recorder/record-page";
 import { SettingsPage } from "./features/settings/settings-page";
@@ -23,7 +24,7 @@ export const router = createBrowserRouter([
           { path: "/", element: <MeetingsPage /> },
           { path: "/record", element: <RecordPage /> },
           { path: "/upload", element: <UploadPage /> },
-          { path: "/m/:id", element: <StubPage titleKey="pages.meeting" /> },
+          { path: "/m/:id", element: <MeetingDetailPage /> },
           { path: "/settings", element: <SettingsPage /> },
           // Dev-only component gallery; the branch is dead code in production builds.
           ...(import.meta.env.DEV

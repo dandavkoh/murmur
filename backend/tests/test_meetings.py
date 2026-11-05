@@ -299,3 +299,19 @@ def test_two_wav_parts_are_merged_into_one_cached_file(client):
     assert asyncio.run(media.probe_duration(storage.merged_path(mid))) == pytest.approx(
         6.0, abs=0.3
     )
+
+
+def test_transcript_lists_segments_in_order(client):
+    from app.models import Segment
+
+    login(client)
+    mid = client.post("/api/meetings", json={"source": "upload", "mime": "audio/wav"}).json()["id"]
+    assert client.get(f"/api/meetings/{mid}/transcript").json() == []
+    with Session(get_engine()) as db:
+        for idx, text in ((1, "second"), (0, "first")):
+            db.add(
+                Segment(meeting_id=mid, idx=idx, start_s=idx, end_s=idx + 1, speaker="A", text=text)
+            )
+        db.commit()
+    got = client.get(f"/api/meetings/{mid}/transcript").json()
+    assert [s["text"] for s in got] == ["first", "second"]

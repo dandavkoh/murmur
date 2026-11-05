@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { components } from "../../lib/api-types";
 
@@ -12,9 +12,17 @@ export function normalizeUsername(input: string): string {
   return trimmed.slice(trimmed.lastIndexOf("\\") + 1).trim();
 }
 
+export const meQuery = queryOptions({
+  queryKey: ME_KEY,
+  queryFn: () => api<User>("/auth/me"),
+  staleTime: 5 * 60_000,
+  // Offline must answer at once (RequireAuth then opens the app for local recording), not pause or retry.
+  networkMode: "always",
+  retry: false,
+});
+
 /** The signed-in user; a 401 error means "not signed in". */
-export const useMe = () =>
-  useQuery({ queryKey: ME_KEY, queryFn: () => api<User>("/auth/me"), staleTime: 5 * 60_000 });
+export const useMe = () => useQuery(meQuery);
 
 export function useLogin() {
   const qc = useQueryClient();

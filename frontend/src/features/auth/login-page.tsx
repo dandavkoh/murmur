@@ -1,5 +1,5 @@
 import { CircleAlert, Info } from "lucide-react";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useLocation, useNavigate } from "react-router";
@@ -52,14 +52,15 @@ export function LoginPage() {
       <main className="w-full max-w-sm space-y-8">
         <div className="flex flex-col items-center gap-4 text-center">
           <WaveMark animated className="h-14 w-20" />
-          <motion.h1
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
+          <m.h1
+            // Slide only: an opacity fade would hold back the largest paint of the page.
+            initial={{ y: 12 }}
+            animate={{ y: 0 }}
             transition={{ duration: 0.5, ease: "easeOut" }}
             className="text-aurora font-display text-5xl font-extrabold tracking-tight"
           >
             Murmur
-          </motion.h1>
+          </m.h1>
           <Reveal index={4}>
             <p className="text-muted">{t("app.tagline")}</p>
           </Reveal>

@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import {
   createContext,
   type ReactNode,
@@ -62,7 +63,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           {items.map((item) => {
             const Icon = ICON[item.tone];
             return (
-              <motion.div
+              <m.div
                 key={item.id}
                 layout
                 role={item.tone === "danger" ? "alert" : undefined}
@@ -82,7 +83,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 >
                   <X className="size-4" aria-hidden />
                 </button>
-              </motion.div>
+              </m.div>
             );
           })}
         </AnimatePresence>

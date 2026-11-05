@@ -49,7 +49,24 @@
   },
   "settings": {
     "signedInAs": "Angemeldet als",
-    "logout": "Abmelden"
+    "logout": "Abmelden",
+    "language": {
+      "title": "Sprache",
+      "auto": "Automatisch (Browser)"
+    },
+    "mail": {
+      "title": "Mail",
+      "toggle": "Protokoll nach jedem Meeting per Mail",
+      "to": "An {{email}}",
+      "noEmail": "Für dein Konto ist keine Mailadresse hinterlegt."
+    },
+    "retention": {
+      "title": "Audio-Aufbewahrung",
+      "days_one": "Aufnahmen werden {{count}} Tag nach der Verarbeitung gelöscht. Transkript und Protokoll bleiben.",
+      "days_other": "Aufnahmen werden {{count}} Tage nach der Verarbeitung gelöscht. Transkript und Protokoll bleiben.",
+      "forever": "Aufnahmen bleiben, bis du das Meeting löschst."
+    },
+    "version": "Murmur Version {{version}}"
   },
   "ui": {
     "close": "Schließen",
@@ -365,5 +382,40 @@
     "regenerateBody": "Das Protokoll wird aus dem Transkript noch einmal geschrieben. Die aktuelle Fassung bleibt bis zur neuen erhalten.",
     "regenerateConfirm": "Neu generieren",
     "cancel": "Abbrechen"
+  },
+  "tokens": {
+    "title": "API-Zugänge",
+    "intro": "Mit Tokens können Skripte und Geräte, etwa ein Raummikrofon, Murmur in deinem Namen nutzen. Behandle sie wie ein Passwort.",
+    "docs": "API-Dokumentation",
+    "list": "Deine Tokens",
+    "empty": "Noch keine Tokens.",
+    "loadError": "Die Tokens konnten nicht geladen werden.",
+    "created": "Erstellt",
+    "lastUsed": "Zuletzt genutzt",
+    "never": "nie",
+    "expires": "Läuft ab",
+    "nameLabel": "Name des neuen Tokens",
+    "namePlaceholder": "Besprechungsraum 2",
+    "create": "Token erstellen",
+    "newTitle": "Dein neues Token",
+    "newWarning": "Kopiere es jetzt. Es wird nur dieses eine Mal angezeigt und lässt sich später nicht mehr abrufen.",
+    "newLabel": "Token",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "done": "Fertig",
+    "revokeFor": "{{name}} widerrufen",
+    "revokeTitle": "Token widerrufen?",
+    "revokeBody": "„{{name}}“ funktioniert ab sofort nicht mehr.",
+    "revoke": "Widerrufen",
+    "revoked": "Token widerrufen.",
+    "cancel": "Abbrechen"
+  },
+  "pwa": {
+    "offline": "Du bist offline. Aufnehmen geht trotzdem; alles wird hochgeladen, sobald du wieder online bist.",
+    "update": "Eine neue Version von Murmur ist bereit.",
+    "reload": "Neu laden",
+    "install": "Murmur als App installieren.",
+    "installButton": "Installieren",
+    "iosInstall": "Installieren: „Teilen“, dann „Zum Home-Bildschirm“."
   }
 }

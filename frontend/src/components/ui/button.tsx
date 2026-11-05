@@ -1,5 +1,6 @@
 import { LoaderCircle } from "lucide-react";
-import { type HTMLMotionProps, motion } from "motion/react";
+import type { HTMLMotionProps } from "motion/react";
+import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 import { cx } from "../../lib/cx";
 
@@ -29,7 +30,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   return (
-    <motion.button
+    <m.button
       type="button"
       whileTap={{ scale: 0.97 }}
       transition={{ duration: 0.12 }}
@@ -45,6 +46,6 @@ export function Button({
     >
       {loading && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
       {children}
-    </motion.button>
+    </m.button>
   );
 }

@@ -1,31 +1,59 @@
 import { createBrowserRouter } from "react-router";
 import { Shell } from "./components/shell";
 import { StubPage } from "./components/stub-page";
-import { ME_KEY } from "./features/auth/auth";
-import { LoginPage } from "./features/auth/login-page";
+import { ME_KEY, meQuery } from "./features/auth/auth";
 import { RequireAuth } from "./features/auth/require-auth";
-import { MeetingDetailPage } from "./features/meeting-detail/detail-page";
-import { MeetingsPage } from "./features/meetings/meetings-page";
-import { RecordPage } from "./features/recorder/record-page";
-import { SettingsPage } from "./features/settings/settings-page";
-import { UploadPage } from "./features/upload/upload-page";
+import { meetingQuery } from "./features/meetings/meetings";
 import { setUnauthorizedHandler } from "./lib/api";
 import { queryClient } from "./lib/query-client";
 
-// Each route is a stub until its feature phase (frontend04+) replaces it.
+// One chunk per page; the service worker precaches all of them, so lazy routes also open offline.
 export const router = createBrowserRouter([
-  { path: "/login", element: <LoginPage /> },
+  {
+    path: "/login",
+    lazy: async () => ({ Component: (await import("./features/auth/login-page")).LoginPage }),
+  },
   {
     element: <RequireAuth />,
     children: [
       {
         element: <Shell />,
         children: [
-          { path: "/", element: <MeetingsPage /> },
-          { path: "/record", element: <RecordPage /> },
-          { path: "/upload", element: <UploadPage /> },
-          { path: "/m/:id", element: <MeetingDetailPage /> },
-          { path: "/settings", element: <SettingsPage /> },
+          {
+            path: "/",
+            lazy: async () => ({
+              Component: (await import("./features/meetings/meetings-page")).MeetingsPage,
+            }),
+          },
+          {
+            path: "/record",
+            lazy: async () => ({
+              Component: (await import("./features/recorder/record-page")).RecordPage,
+            }),
+          },
+          {
+            path: "/upload",
+            lazy: async () => ({
+              Component: (await import("./features/upload/upload-page")).UploadPage,
+            }),
+          },
+          {
+            path: "/m/:id",
+            // Start the meeting request together with the page chunk instead of after it.
+            loader: ({ params }) => {
+              if (params.id) void queryClient.prefetchQuery(meetingQuery(params.id));
+              return null;
+            },
+            lazy: async () => ({
+              Component: (await import("./features/meeting-detail/detail-page")).MeetingDetailPage,
+            }),
+          },
+          {
+            path: "/settings",
+            lazy: async () => ({
+              Component: (await import("./features/settings/settings-page")).SettingsPage,
+            }),
+          },
           // Dev-only component gallery; the branch is dead code in production builds.
           ...(import.meta.env.DEV
             ? [
@@ -52,3 +80,6 @@ setUnauthorizedHandler(() => {
   queryClient.clear();
   void router.navigate("/login", { replace: true, state: wasSignedIn ? { expired: true } : null });
 });
+
+// Ask for the session right away, in parallel with the route chunk and the language catalog.
+void queryClient.prefetchQuery(meQuery);

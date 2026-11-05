@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import { NavLink } from "react-router";
 import { cx } from "../../lib/cx";
 
@@ -36,7 +36,7 @@ export function BottomNav({ items, ariaLabel }: { items: readonly NavItem[]; ari
               {({ isActive }) => (
                 <>
                   {isActive && !primary && (
-                    <motion.span
+                    <m.span
                       layoutId="nav-active"
                       aria-hidden
                       className="absolute inset-x-1 inset-y-1 rounded-control bg-surface-2"

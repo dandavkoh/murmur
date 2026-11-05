@@ -6,6 +6,7 @@ import { RecorderGuard } from "../features/recorder/recorder-guard";
 import { RecordingIndicator } from "../features/recorder/recording-indicator";
 import { api } from "../lib/api";
 import type { components } from "../lib/api-types";
+import { PwaHints } from "./pwa-hints";
 import { AppBar } from "./ui/app-bar";
 import { AuroraBackground } from "./ui/aurora-background";
 import { BottomNav, type NavItem } from "./ui/bottom-nav";
@@ -51,6 +52,7 @@ export function Shell() {
         }
       />
       <RecordingIndicator />
+      <PwaHints />
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
         <PageTransition key={pathname}>
           <Outlet />

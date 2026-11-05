@@ -276,23 +276,36 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## frontend09 – Einstellungen, PWA-Feinschliff, Qualität
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Release-reifes Frontend.
 
-- [ ] Settings: Sprachwahl (Englisch / Deutsch, „Automatisch“ = Browser), wirkt sofort und bleibt gespeichert
-- [ ] Settings: „Protokoll nach dem Meeting per Mail“ (Toggle, nur sichtbar wenn `mail_enabled`), Anzeige Mailadresse, Info zur Audio-Aufbewahrung, Logout, App-Version
-- [ ] Settings → „API-Zugänge“:
+- [x] Settings: Sprachwahl (Englisch / Deutsch, „Automatisch“ = Browser), wirkt sofort und bleibt gespeichert
+- [x] Settings: „Protokoll nach dem Meeting per Mail“ (Toggle, nur sichtbar wenn `mail_enabled`), Anzeige Mailadresse, Info zur Audio-Aufbewahrung, Logout, App-Version
+- [x] Settings → „API-Zugänge“:
   - Tokens auflisten (Name, Präfix, erstellt, zuletzt genutzt, läuft ab)
   - Token anlegen (Klartext einmalig mit Kopier-Button und Warnhinweis)
   - Token widerrufen
   - Link auf `docs/api.md` bzw. `/docs`
-- [ ] Install-Hinweis (Android `beforeinstallprompt`, iOS Anleitung „Zum Home-Bildschirm“), Update-Hinweis bei neuer Version (`registerType: 'prompt'`)
-- [ ] Offline-Zustand: App-Shell lädt, Aufnahme funktioniert offline (Chunks werden gepuffert), klarer Offline-Banner
-- [ ] Barrierefreiheit (Screenreader-Labels, Fokus-Management in Dialogen), Lighthouse ≥ 90 in allen Kategorien
-- [ ] i18n-Abnahme: App in beiden Sprachen komplett durchklicken, keine hartcodierten Texte (Suche nach Text in JSX/`aria-label`), keine fehlenden Schlüssel, Layout hält auch längere deutsche Texte aus
-- [ ] Bundle-Check (keine unnötigen Deps, Code-Splitting pro Route, Kataloge pro Sprache lazy laden)
-- [ ] Dockerfile-Frontend-Stage final, Build landet in `app/static`
+- [x] Install-Hinweis (Android `beforeinstallprompt`, iOS Anleitung „Zum Home-Bildschirm“), Update-Hinweis bei neuer Version (`registerType: 'prompt'`)
+- [x] Offline-Zustand: App-Shell lädt, Aufnahme funktioniert offline (Chunks werden gepuffert), klarer Offline-Banner
+- [x] Barrierefreiheit (Screenreader-Labels, Fokus-Management in Dialogen), Lighthouse ≥ 90 in allen Kategorien
+- [x] i18n-Abnahme: App in beiden Sprachen komplett durchklicken, keine hartcodierten Texte (Suche nach Text in JSX/`aria-label`), keine fehlenden Schlüssel, Layout hält auch längere deutsche Texte aus
+- [x] Bundle-Check (keine unnötigen Deps, Code-Splitting pro Route, Kataloge pro Sprache lazy laden)
+- [x] Dockerfile-Frontend-Stage final, Build landet in `app/static`
 
 **Akzeptanz:** Lighthouse-Werte erreicht; PWA auf Android und iOS installiert und nutzbar.
 
-**Notizen:** –
+**Notizen:**
+- Backend: `GET /config` liefert zusätzlich `audio_retention_days` (additiv) für den Aufbewahrungshinweis. Das SPA-Fallback setzt `Cache-Control`: `assets/*` `immutable`, sonst `no-cache` (sonst bleibt ein altes `index.html` hängen). Beides mit Tests.
+- Sprache: `setLanguage("auto")` löscht die gespeicherte Wahl. `en` liegt im Haupt-Bundle (Quelle, Fallback, Typen), jeder weitere Katalog ist ein eigener Chunk (`import.meta.glob`, eine neue Sprache braucht weiter nur eine JSON-Datei). `main.tsx` rendert erst nach dem Laden des Katalogs, damit kein englischer Blitzer entsteht.
+- Token-Klartext lebt nur im State des Dialogs und ist nach „Fertig“ weg; die Liste zeigt nur das Präfix (Vitest prüft beides). Der Link „API-Dokumentation“ zeigt auf `/docs` (Swagger). `/docs` und `/openapi.json` sind im Dev-Proxy und von der SW-Navigation ausgenommen.
+- PWA: Update-Hinweis erscheint nicht während einer Aufnahme. Der Install-Hinweis schwebt nur auf der Übersicht über der Bottom-Nav: Als Banner im Fluss kam er (spätes `beforeinstallprompt`) erst nach dem Rendern, schob die Seite nach unten und wurde zum LCP-Element. Abgelehnt = `localStorage`, kommt nicht wieder.
+- Offline: Bisher endete ein Kaltstart ohne Netz in „Murmur ist nicht erreichbar“, die Aufnahme war nicht erreichbar. Jetzt öffnet `RequireAuth` bei Netzfehler die App (`/auth/me` mit `networkMode: "always"`, ohne Retry); 401 führt weiter zum Login. Geprüft mit DevTools-Offline: Kaltstart auf `/record` zeigt die Aufnahmeseite in < 1 s aus dem SW-Cache; Banner bei `offline`-Event. Die Aufnahme selbst offline wurde in frontend05 geprüft und nicht erneut (kein Mikrofon im Test-Chrome).
+- Performance: Routen per `lazy`, `LazyMotion` + `m` (Motion-Features als eigener Chunk, ca. −32 kB gzip im Start-Bundle), die erste Seite nach dem Laden ohne Einblend-Animation (verzögerte sonst das LCP), Login-Titel nur Slide statt Fade, `/auth/me` und das Meeting der Detailseite starten parallel zum Seiten-Chunk, Latin-Schriften per `preload`, Platzhalter für die Aufbewahrungs-Karte (CLS 0,074 → 0). Nicht-lateinische Font-Subsets werden nicht mehr vorab gecacht (Precache 1053 → 964 KiB).
+- Kontrast: `--color-primary-text` (Dark `#a78bfa`, Light `#6d28d9`) für kleinen Primärtext; `#8b5cf6` auf Flächen verfehlt AA (gefunden am Doku-Link und an den Beleg-Chips).
+- Lighthouse 13 (mobil, simuliertes Throttling, `vite preview` des Produktions-Builds, Backend mit `AUTH_MODE=dev`), zwei Läufe je Route, Perf/A11y/BP/SEO: `/login` 93–95/100/96/100, `/` 94–100/100/100/100, `/settings` 92–100/100/100/100, `/record` 93–98/100/100/100, `/upload` 91–98/100/100/100, `/m/:id` 90–100/100/100/100. Login-BP 96 kommt vom erwarteten 401 auf `/auth/me` im abgemeldeten Zustand. Die Kategorie „PWA“ gibt es in Lighthouse 13 nicht mehr. Vor den Korrekturen: Settings A11y 96 (Kontrast), Perf je Route 0,80–0,91 mit großer Streuung.
+- Lighthouse lief als `npx lighthouse@13` (nicht im Projekt). Gegen den Docker-Stack (Caddy, interne CA) ließ es sich headless nicht messen (Zertifikats-Interstitial), daher `vite preview`.
+- Docker: `docker compose up --build` liefert die PWA (`/`, Deep-Links, `manifest.webmanifest`, `sw.js`, `/docs`, `/api/health` über Caddy geprüft). Frontend-Stage baut auf `$BUILDPLATFORM` (nur statische Dateien).
+- **Nicht geprüft:** Installation auf echten Android- und iOS-Geräten (keine Geräte in dieser Session). Install-Prompt in Chromium und iOS-Hinweistext sind gebaut, der Prompt erschien in Chrome.
+- `tests/test_worker_kill.py` hängt von der echten LLM-Latenz ab (die `.env` gelangt in den Subprozess). Er scheiterte in dieser Session mehrmals am 60-s-Timeout (Meeting hing in „Analysiere Sprecher“), im finalen Lauf war er grün. Kandidat für einen LLM-Mock im Subprozess.
+- Code-Review (Subagent): Den Token-Klartext hielt zusätzlich der Mutation-Cache. Jetzt `create.reset()` beim Schließen. Ein fehlgeschlagener Katalog-Download wurde als leeres Bundle gemerkt und nie wiederholt; jetzt wird er beim nächsten Wechsel neu geladen.

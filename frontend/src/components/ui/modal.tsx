@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
-import { AnimatePresence, motion, useDragControls } from "motion/react";
+import { AnimatePresence, useDragControls } from "motion/react";
+import * as m from "motion/react-m";
 import { type ReactNode, useCallback, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { cx } from "../../lib/cx";
@@ -52,7 +53,7 @@ function ModalBody({
   }, []);
 
   return (
-    <motion.dialog
+    <m.dialog
       ref={attach}
       aria-labelledby={titleId}
       onCancel={(e) => {
@@ -74,7 +75,7 @@ function ModalBody({
         className="absolute inset-0 bg-black/55 backdrop-blur-sm"
         onClick={onClose}
       />
-      <motion.div
+      <m.div
         initial={isSheet ? { y: "100%" } : { opacity: 0, scale: 0.96, y: 8 }}
         animate={isSheet ? { y: 0 } : { opacity: 1, scale: 1, y: 0 }}
         exit={isSheet ? { y: "100%" } : { opacity: 0, scale: 0.98 }}
@@ -119,8 +120,8 @@ function ModalBody({
           </button>
         </div>
         <div className="overflow-y-auto px-5 pt-3 pb-1">{children}</div>
-      </motion.div>
-    </motion.dialog>
+      </m.div>
+    </m.dialog>
   );
 }
 

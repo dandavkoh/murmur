@@ -1,4 +1,4 @@
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 import { cx } from "../../lib/cx";
 import { WaveMark } from "./wave-mark";
@@ -18,7 +18,7 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, ease: "easeOut" }}
@@ -39,6 +39,6 @@ export function EmptyState({
         {description && <p className="text-muted">{description}</p>}
       </div>
       {action}
-    </motion.div>
+    </m.div>
   );
 }

@@ -1,4 +1,5 @@
-import { type HTMLMotionProps, motion } from "motion/react";
+import type { HTMLMotionProps } from "motion/react";
+import * as m from "motion/react-m";
 import { cx } from "../../lib/cx";
 
 type CardProps = HTMLMotionProps<"div"> & {
@@ -10,7 +11,7 @@ type CardProps = HTMLMotionProps<"div"> & {
 
 export function Card({ variant = "default", interactive, className, ...rest }: CardProps) {
   return (
-    <motion.div
+    <m.div
       whileHover={interactive ? { y: -2 } : undefined}
       whileTap={interactive ? { scale: 0.98 } : undefined}
       transition={{ duration: 0.15 }}

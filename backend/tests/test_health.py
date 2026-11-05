@@ -22,6 +22,17 @@ def test_spa_fallback_serves_index_but_not_for_api(tmp_path):
     assert client.get("/api/unknown").status_code == 404
 
 
+def test_hashed_assets_are_immutable_everything_else_revalidates(tmp_path):
+    (tmp_path / "index.html").write_text("<html>spa</html>")
+    (tmp_path / "sw.js").write_text("")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "index-abc123.js").write_text("")
+    client = TestClient(create_app(static_dir=tmp_path))
+    assert "immutable" in client.get("/assets/index-abc123.js").headers["cache-control"]
+    assert client.get("/sw.js").headers["cache-control"] == "no-cache"
+    assert client.get("/settings").headers["cache-control"] == "no-cache"
+
+
 def test_spa_fallback_does_not_leak_files_outside_static_dir(tmp_path):
     static = tmp_path / "static"
     static.mkdir()

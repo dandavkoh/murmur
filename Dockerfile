@@ -1,8 +1,9 @@
 # Murmur app image (docs/architecture.md §11): one process, runs as a non-root user.
-FROM node:24-alpine AS frontend
+# Built on the build host's platform: the output is static files, no need to emulate the target arch.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 

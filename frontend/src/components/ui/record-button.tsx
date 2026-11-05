@@ -1,5 +1,6 @@
 import { Mic, Square } from "lucide-react";
-import { type HTMLMotionProps, motion } from "motion/react";
+import type { HTMLMotionProps } from "motion/react";
+import * as m from "motion/react-m";
 import { cx } from "../../lib/cx";
 
 type RecordButtonProps = Omit<HTMLMotionProps<"button">, "children"> & {
@@ -19,7 +20,7 @@ export function RecordButton({
   ...rest
 }: RecordButtonProps) {
   return (
-    <motion.button
+    <m.button
       type="button"
       aria-label={label}
       whileTap={{ scale: 0.94 }}
@@ -53,6 +54,6 @@ export function RecordButton({
       ) : (
         <Mic className={cx("relative", size === "xl" ? "size-14" : "size-7")} aria-hidden />
       )}
-    </motion.button>
+    </m.button>
   );
 }

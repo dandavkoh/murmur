@@ -18,6 +18,8 @@
   --color-danger: #f87171;
   /* Text on aurora/primary fills: white fails AA on the dark-mode palette, so dark mode uses ink. */
   --color-on-primary: #0b0b14;
+  /* Primary as small text on surfaces and primary tints: #8b5cf6 misses AA there. */
+  --color-primary-text: #a78bfa;
 
   /* Speaker palette (8 distinguishable hues); label A, B, … maps deterministically. */
   --color-speaker-1: #a78bfa;
@@ -108,6 +110,7 @@
     --color-warning: #d97706;
     --color-danger: #dc2626;
     --color-on-primary: #ffffff;
+    --color-primary-text: #6d28d9;
 
     --color-speaker-1: #7c3aed;
     --color-speaker-2: #db2777;
@@ -199,6 +202,46 @@ body {
       transparent 80%
     );
     animation: var(--animate-shimmer);
+  }
+}
+
+/* Native checkbox drawn as a switch (role="switch" on the input); 44 px tall touch area via padding-box. */
+@utility switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 3.25rem;
+  height: 2rem;
+  margin-block: 0.375rem;
+  border-radius: 9999px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  transition: background-color 200ms;
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0.1875rem;
+    left: 0.1875rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 9999px;
+    background: var(--color-muted);
+    transition:
+      transform 200ms,
+      background-color 200ms;
+  }
+  &:checked {
+    background-image: linear-gradient(135deg, var(--color-primary), var(--color-accent));
+    border-color: transparent;
+  }
+  &:checked::before {
+    transform: translateX(1.25rem);
+    background: var(--color-on-primary);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 }
 

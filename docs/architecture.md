@@ -50,6 +50,11 @@ Dieses Dokument beschreibt den **Zielzustand**. Abweichungen, die sich bei der U
   - Wiederaufnahme nach Reload: Nicht hochgeladene Chunks werden nachgesendet, und die Aufnahme kann als neuer **Part** desselben Meetings fortgesetzt werden.
 - **Bekannte Plattformgrenze:** Auf iOS stoppt die Aufnahme, wenn die PWA in den Hintergrund geht oder das Gerät gesperrt wird. Die App zeigt deshalb einen Hinweis („Display anlassen“) und kann sauber fortsetzen. Unter Android/Chrome läuft die Aufnahme im Vordergrund-Tab auch bei ausgeschaltetem Display weiter.
 - **Status-Updates:** Server-Sent Events (`EventSource`) pro Meeting. In Listen genügt Polling über TanStack Query (`refetchInterval`, solange Jobs laufen).
+- **PWA-Betrieb:**
+  - Service-Worker mit `registerType: 'prompt'`: Eine neue Version wird erst nach Klick auf „Neu laden“ aktiv, nie während einer Aufnahme.
+  - Die App-Hülle (alle Routen-Chunks) ist vorab gecacht. Offline oder bei unerreichbarem Backend öffnet die App trotzdem, damit eine Aufnahme starten und lokal puffern kann. Ein 401 führt weiter zum Login.
+  - Code-Splitting pro Route, `de`-Katalog lazy (`en` ist Fallback und im Haupt-Bundle), Motion-Features per `LazyMotion` nachgeladen.
+  - Das Backend liefert `assets/*` (Hash im Namen) mit `Cache-Control: immutable`, alles andere (`index.html`, `sw.js`, Manifest) mit `no-cache`.
 
 ### 2.2 Backend
 
@@ -115,7 +120,7 @@ Fremde oder unbekannte Meeting-IDs ergeben **immer 404**, nie 403, damit sich ke
 | Methode & Pfad | Zweck |
 |---|---|
 | `GET /health` | Liveness inkl. Erreichbarkeit WLK/LLM (`?deep=1`) |
-| `GET /config` | Öffentliche Feature-Flags (z. B. `mail_enabled`, `max_upload_mb`) |
+| `GET /config` | Öffentliche Feature-Flags (z. B. `mail_enabled`, `max_upload_mb`, `audio_retention_days`) |
 | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | Session |
 | `GET /me/settings` · `PATCH /me/settings` | z. B. `email_summary` |
 | `GET /me/tokens` · `POST /me/tokens` · `DELETE /me/tokens/{id}` | API-Tokens verwalten (Klartext nur einmal in der `POST`-Antwort) |
@@ -423,3 +428,4 @@ murmur/
 | 2026-11-04 | PDF-Cache per Inhalts-Hash statt Invalidierung; `email`-Jobs fassen den Meeting-Status nie an; manueller Versand synchron mit Fehlercodes | backend09: Sprecher-Umbenennung, Titel und Template ändern das PDF, und ein fehlgeschlagener Mailjob hätte ein fertiges Meeting auf `failed`/`queued` gesetzt |
 | 2026-11-04 | Frontend ist von Anfang an i18n-fähig (`en` + `de`, i18next); API-Fehler werden im Frontend über `detail.code` übersetzt, `message` bleibt deutscher Fallback. **Offen:** `meeting.error`/`status_detail` sowie Mail und PDF sind noch deutsch; Lösung später per Fehlercodes im Meeting und einer Sprache pro Nutzer (`Accept-Language`/Profil) | Nutzerwunsch vor Start des Frontends; Rückbau später wäre teurer als Einbau |
 | 2026-11-04 | Audio-Retention löscht `done` **und** `failed` Meetings; `GET /health?deep=1` antwortet 503, wenn DB/WLK/LLM fehlt; Größenlimit für Nicht-Chunk-Anfragen (1 MB) per ASGI-Middleware und Caddy; OpenAPI führt `BearerAuth` und `CookieAuth` als Security-Schemata | backend10: ein fehlgeschlagenes Meeting, dessen Audio weg ist, antwortet auf `retry` bereits mit 410 `audio_deleted`; ein Load-Balancer-Healthcheck braucht einen Statuscode statt Body-Auswertung |
+| 2026-11-05 | PWA-Update per `registerType: 'prompt'` statt `autoUpdate`; Offline-Start öffnet die App ohne `/auth/me`-Antwort; `GET /config` liefert zusätzlich `audio_retention_days` (additiv, nicht breaking) | frontend09: Ein automatischer Reload könnte eine Aufnahme abbrechen; Aufnahme muss offline starten können; Settings zeigen die Aufbewahrungsdauer |

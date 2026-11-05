@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import type { components } from "../../lib/api-types";
 import { namesOf, type SpeakerNames } from "../../lib/speakers";
 import { subscribeEvents } from "../../lib/sse";
-import { MEETING_KEY, MEETINGS_KEY, type Meeting } from "../meetings/meetings";
+import { MEETING_KEY, MEETINGS_KEY, type Meeting, meetingQuery } from "../meetings/meetings";
 import { summaryKey } from "../summary/summary";
 
 export type Segment = components["schemas"]["SegmentOut"];
@@ -15,10 +15,7 @@ const transcriptKey = (id: string) => ["transcript", id] as const;
 const speakersKey = (id: string) => ["speakers", id] as const;
 
 export function useMeeting(id: string) {
-  return useQuery({
-    queryKey: [...MEETING_KEY, id],
-    queryFn: () => api<Meeting>(`/meetings/${id}`),
-  });
+  return useQuery(meetingQuery(id));
 }
 
 /**

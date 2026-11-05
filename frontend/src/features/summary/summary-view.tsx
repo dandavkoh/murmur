@@ -190,7 +190,7 @@ function Chips({
           aria-label={t("summary.jump", { time })}
           onClick={() => onJump(idx)}
           // The ::before widens the touch target to 44 px without making the chip look heavy.
-          className="relative inline-flex h-7 items-center gap-1 rounded-full bg-primary/15 px-2.5 text-xs font-semibold text-primary tabular-nums transition-colors before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] hover:bg-primary/25 focus-visible:outline-2"
+          className="relative inline-flex h-7 items-center gap-1 rounded-full bg-primary/15 px-2.5 text-xs font-semibold text-primary-text tabular-nums transition-colors before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] hover:bg-primary/25 focus-visible:outline-2"
         >
           <TextQuote className="size-3" aria-hidden />
           {time}

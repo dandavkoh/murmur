@@ -2,6 +2,7 @@ import {
   type InfiniteData,
   keepPreviousData,
   type Query,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQueryClient,
@@ -18,6 +19,9 @@ export const POLL_MS = 5_000;
 export const MEETINGS_KEY = ["meetings"] as const;
 /** Detail of one meeting: `[...MEETING_KEY, id]`. Not a prefix of MEETINGS_KEY, so list refetches skip it. */
 export const MEETING_KEY = ["meeting"] as const;
+
+export const meetingQuery = (id: string) =>
+  queryOptions({ queryKey: [...MEETING_KEY, id], queryFn: () => api<Meeting>(`/meetings/${id}`) });
 
 /** Statuses where the backend is still working; only these keep the list polling. */
 const PROCESSING: ReadonlySet<MeetingStatus> = new Set([

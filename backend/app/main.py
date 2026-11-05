@@ -25,6 +25,8 @@ from app.routes import system as system_routes
 from app.worker import running_workers
 
 STATIC_DIR = Path(__file__).parent / "static"
+IMMUTABLE_CACHE = {"Cache-Control": "public, max-age=31536000, immutable"}
+REVALIDATE_CACHE = {"Cache-Control": "no-cache"}
 MAX_JSON_BODY_BYTES = 1024 * 1024  # everything except audio chunk PUTs is small JSON
 
 API_DESCRIPTION = """Meeting minutes from audio: record or upload, then get the transcript,
@@ -72,8 +74,11 @@ def _mount_spa(app: FastAPI, static_dir: Path) -> None:
             raise HTTPException(status_code=404)
         candidate = (root / path).resolve()
         if candidate.is_file() and candidate.is_relative_to(root):
-            return FileResponse(candidate)
-        return FileResponse(root / "index.html")
+            # Vite puts a content hash in every file under assets/; everything else (sw.js,
+            # manifest, icons) must be revalidated so a new release is picked up.
+            cache = IMMUTABLE_CACHE if path.startswith("assets/") else REVALIDATE_CACHE
+            return FileResponse(candidate, headers=cache)
+        return FileResponse(root / "index.html", headers=REVALIDATE_CACHE)
 
 
 @asynccontextmanager

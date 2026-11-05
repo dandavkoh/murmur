@@ -470,6 +470,11 @@ export interface components {
              * @description Maximum audio size per meeting in MB
              */
             max_upload_mb: number;
+            /**
+             * Audio Retention Days
+             * @description Audio of finished meetings is deleted after this many days; 0 = kept forever
+             */
+            audio_retention_days: number;
         };
         /** DirectoryHit */
         DirectoryHit: {

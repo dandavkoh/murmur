@@ -49,7 +49,24 @@
   },
   "settings": {
     "signedInAs": "Signed in as",
-    "logout": "Sign out"
+    "logout": "Sign out",
+    "language": {
+      "title": "Language",
+      "auto": "Automatic (browser)"
+    },
+    "mail": {
+      "title": "Mail",
+      "toggle": "Send me the minutes after each meeting",
+      "to": "To {{email}}",
+      "noEmail": "Your account has no mail address."
+    },
+    "retention": {
+      "title": "Audio storage",
+      "days_one": "Recordings are deleted {{count}} day after processing. Transcript and minutes stay.",
+      "days_other": "Recordings are deleted {{count}} days after processing. Transcript and minutes stay.",
+      "forever": "Recordings are kept until you delete the meeting."
+    },
+    "version": "Murmur version {{version}}"
   },
   "ui": {
     "close": "Close",
@@ -365,5 +382,40 @@
     "regenerateBody": "The minutes are written again from the transcript. The current version stays available until the new one is ready.",
     "regenerateConfirm": "Regenerate",
     "cancel": "Cancel"
+  },
+  "tokens": {
+    "title": "API access",
+    "intro": "Tokens let scripts and devices, such as a room microphone, use Murmur on your behalf. Treat them like a password.",
+    "docs": "API documentation",
+    "list": "Your tokens",
+    "empty": "No tokens yet.",
+    "loadError": "Tokens could not be loaded.",
+    "created": "Created",
+    "lastUsed": "Last used",
+    "never": "never",
+    "expires": "Expires",
+    "nameLabel": "Name of the new token",
+    "namePlaceholder": "Meeting room 2",
+    "create": "Create token",
+    "newTitle": "Your new token",
+    "newWarning": "Copy it now. It is shown only this once and cannot be retrieved later.",
+    "newLabel": "Token",
+    "copy": "Copy",
+    "copied": "Copied",
+    "done": "Done",
+    "revokeFor": "Revoke {{name}}",
+    "revokeTitle": "Revoke token?",
+    "revokeBody": "“{{name}}” stops working immediately.",
+    "revoke": "Revoke",
+    "revoked": "Token revoked.",
+    "cancel": "Cancel"
+  },
+  "pwa": {
+    "offline": "You are offline. Recording still works; everything uploads once you are back online.",
+    "update": "A new version of Murmur is ready.",
+    "reload": "Reload",
+    "install": "Install Murmur as an app.",
+    "installButton": "Install",
+    "iosInstall": "Install: tap Share, then “Add to Home Screen”."
   }
 }

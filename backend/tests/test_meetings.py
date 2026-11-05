@@ -121,7 +121,11 @@ def test_delete_removes_rows_and_files(client):
 
 def test_config_is_public(client):
     r = client.get("/api/config")
-    assert r.status_code == 200 and r.json() == {"mail_enabled": False, "max_upload_mb": 2048}
+    assert r.status_code == 200 and r.json() == {
+        "mail_enabled": False,
+        "max_upload_mb": 2048,
+        "audio_retention_days": 30,
+    }
 
 
 # --- chunk protocol ---------------------------------------------------------------------

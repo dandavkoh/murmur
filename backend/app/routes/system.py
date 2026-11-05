@@ -21,6 +21,9 @@ DEEP_CHECK_TIMEOUT_S = 3.0
 class ConfigOut(BaseModel):
     mail_enabled: bool = Field(description="True if SMTP is configured (PDF can be e-mailed)")
     max_upload_mb: int = Field(description="Maximum audio size per meeting in MB")
+    audio_retention_days: int = Field(
+        description="Audio of finished meetings is deleted after this many days; 0 = kept forever"
+    )
 
 
 class HealthOut(BaseModel):
@@ -33,7 +36,11 @@ class HealthOut(BaseModel):
 @router.get("/config", summary="Public feature flags", response_model=ConfigOut)
 def get_config() -> ConfigOut:
     settings = get_settings()
-    return ConfigOut(mail_enabled=bool(settings.smtp_host), max_upload_mb=settings.max_upload_mb)
+    return ConfigOut(
+        mail_enabled=bool(settings.smtp_host),
+        max_upload_mb=settings.max_upload_mb,
+        audio_retention_days=settings.audio_retention_days,
+    )
 
 
 def _check_db() -> None:

@@ -7,9 +7,10 @@ Verified in the backend05 spike (docs/architecture.md §14):
 - Feeding unthrottled overloads the server (close code 1011, "keepalive ping timeout": WLK's
   event loop is blocked by decoding). With real speech 4x realtime and 2x realtime both gave the
   same transcript quality as the batch endpoint; unthrottled and 20x runs died. WLK's own backlog
-  report (`remaining_time_*`) stays at 0 under load and the end of the committed lines does not
-  advance during silence, so neither is a usable brake on its own. The feed is therefore capped
-  by wall clock (MAX_FEED_SPEED) and additionally paused while the reported backlog is high.
+  report (`remaining_time_*`) stayed at 0 under load in that version (newer ones add
+  `remaining_time_transcription_processing`, which is used) and the end of the committed lines
+  does not advance during silence, so neither is a usable brake on its own. The feed is therefore
+  capped by wall clock (MAX_FEED_SPEED) and additionally paused while the reported backlog is high.
 - Every server message carries the FULL list of committed `lines`; the last one is the result.
 """
 
@@ -173,6 +174,9 @@ async def _receive(
             state.transcribed_s = _seconds(state.lines[-1]["end"]) if state.lines else 0.0
             state.backlog_s = max(
                 msg.get("remaining_time_transcription") or 0.0,
+                # audio received but not yet run through the ASR (WLK >= 13ee851); without
+                # it a 4x feed outran a LocalAgreement server (integration03: 1011 after ~1 h)
+                msg.get("remaining_time_transcription_processing") or 0.0,
                 msg.get("remaining_time_diarization") or 0.0,
             )
             state.backlog_at_fed_s = state.fed_s

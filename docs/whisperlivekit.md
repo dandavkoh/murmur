@@ -17,6 +17,18 @@ Mit `--backend-policy localagreement` dekodiert faster-whisper selbst, mit einer
 
 LocalAgreement gibt Text erst frei, wenn zwei Durchläufe übereinstimmen, und am Ende der Session den Rest (`finish()`). Das kostet etwas Latenz, was bei Murmurs Einspeisung (bis 4× Echtzeit) keine Rolle spielt.
 
+## Hardware
+
+Murmur passt sich der Geschwindigkeit des Servers an. Es speist höchstens 4× Echtzeit ein und pausiert, sobald WLK mehr als 30 s Audio unverarbeitet meldet (`remaining_time_transcription_processing`). Eine stärkere GPU macht die Transkription also schneller, ohne Code- oder Konfigurationsänderung in Murmur.
+
+| GPU-Speicher frei für WLK | Empfehlung |
+|---|---|
+| < 4 GB | nicht empfohlen (`--model small` als Notlösung, schlechtere Qualität) |
+| 4–10 GB (z. B. RTX 3080, geteilt) | `medium` + LocalAgreement (getestet, ~2,2 GB im Leerlauf, Spitze ~3,5 GB) |
+| ≥ 16 GB | zusätzlich `--model large-v3` oder `large-v3-turbo` möglich (bessere Erkennung, **ungetestet**) |
+
+Andere GPU-Dienste auf demselben Rechner zählen mit. Zu wenig Speicher zeigt sich nicht als Absturz, sondern als fehlender Text (siehe Fehlersuche).
+
 ## Was Murmur von WLK braucht
 
 | Anforderung | Warum |

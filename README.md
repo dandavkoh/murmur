@@ -30,6 +30,25 @@ Murmur ist eine mobile Web-App (PWA). Sie nimmt Termine auf oder nimmt Audiodate
 
 Mehr zum Warum: [docs/vision.md](docs/vision.md) · Technik: [docs/architecture.md](docs/architecture.md)
 
+## Screenshots
+
+Echte Aufnahmen der App (v1.0, Produktions-Stack). Das Demo-Meeting ist ein gestellter, per Text-to-Speech vertonter Jour fixe mit drei Stimmen. Transkript, Sprechervorschläge und Protokoll kommen unverändert aus WhisperLiveKit und dem LLM.
+
+| Meetings | Aufnahme | Verarbeitung |
+|---|---|---|
+| <img src="docs/screenshots/meetings.webp" width="250" alt="Meeting-Übersicht mit Suche und Status"> | <img src="docs/screenshots/record.webp" width="250" alt="Live-Aufnahme mit Pegel und Timer"> | <img src="docs/screenshots/processing.webp" width="250" alt="Status-Timeline während der Transkription"> |
+| **Protokoll** | **Aufgaben mit Belegen** | **Sprecher-Vorschläge** |
+| <img src="docs/screenshots/summary.webp" width="250" alt="Protokoll: Zusammenfassung"> | <img src="docs/screenshots/tasks.webp" width="250" alt="Aufgaben mit Wer, Bis wann und Belegen"> | <img src="docs/screenshots/speakers.webp" width="250" alt="LLM-Namensvorschlag mit Begründung"> |
+| **Transkript** | **Dark Mode** | **Protokoll (dunkel)** |
+| <img src="docs/screenshots/transcript.webp" width="250" alt="Transkript mit Sprechernamen"> | <img src="docs/screenshots/meetings-dark.webp" width="250" alt="Übersicht im Dark Mode"> | <img src="docs/screenshots/summary-dark.webp" width="250" alt="Protokoll im Dark Mode"> |
+
+**PDF-Protokoll** (Export und Mail-Anhang):
+
+<p>
+  <img src="docs/screenshots/pdf-1.webp" width="400" alt="PDF-Protokoll Seite 1: Zusammenfassung, Themen, Beschlüsse">
+  <img src="docs/screenshots/pdf-2.webp" width="400" alt="PDF-Protokoll Seite 2: Aufgaben-Tabelle, offene Punkte, nächste Schritte">
+</p>
+
 ## Wie es funktioniert
 
 ```

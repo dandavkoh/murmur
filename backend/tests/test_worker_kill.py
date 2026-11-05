@@ -88,6 +88,8 @@ def test_kill_during_transcription_then_restart_completes(tmp_path):
             "DATA_DIR": str(tmp_path / "data"),
             "WLK_BASE_URL": wlk_url,
             "WORKER_ENABLED": "true",
+            # Never reach the real LLM from a test: later pipeline steps fail fast instead.
+            "LLM_API_BASE": "http://127.0.0.1:9/v1",
         }
         server = start_server(env, port)
         try:
@@ -109,13 +111,14 @@ def test_kill_during_transcription_then_restart_completes(tmp_path):
         fake.hold.set()  # the restarted job gets a normal WLK session
         server = start_server(env, port)
         try:
-            with httpx.Client(base_url=base, timeout=10) as api:
-                api.post("/api/auth/login", json={"username": "alice", "password": "alice"})
-                wait_until(
-                    lambda: api.get(f"/api/meetings/{mid}").json()["status"] == "done",
-                    PIPELINE_TIMEOUT_S,
-                    "meeting to be done after restart",
-                )
+            # Only the transcription is under test; speakers/summary come after it.
+            wait_until(
+                lambda: (
+                    db_rows(db, "select status from job where kind='transcribe'") == [("done",)]
+                ),
+                PIPELINE_TIMEOUT_S,
+                "transcription to be done after restart",
+            )
         finally:
             server.kill()
             server.wait()

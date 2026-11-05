@@ -35,6 +35,8 @@ export interface SessionStore extends ChunkStore {
   putSession(rec: SessionRecord): Promise<void>;
   deleteSession(meetingId: string): Promise<void>;
   listSessions(): Promise<SessionRecord[]>;
+  /** Meetings that have chunks stored, with or without a session record. */
+  listChunkedMeetings(): Promise<string[]>;
 }
 
 export const byUploadOrder = (a: ChunkKey, b: ChunkKey) => a.part - b.part || a.seq - b.seq;
@@ -65,6 +67,9 @@ export function createIdbStore(store: UseStore = createStore("murmur", "recorder
         .filter((k) => k[1] === meetingId)
         .map((k) => ({ meetingId, part: k[2], seq: k[3] }))
         .sort(byUploadOrder);
+    },
+    async listChunkedMeetings() {
+      return [...new Set((await listRaw()).filter(isChunkKey).map((k) => k[1]))];
     },
     putSession: (rec) => set(["session", rec.meetingId], rec, store),
     deleteSession: (id) => del(["session", id], store),

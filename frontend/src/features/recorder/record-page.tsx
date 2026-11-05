@@ -10,6 +10,7 @@ import { Badge } from "../../components/ui/status-chip";
 import { formatDuration } from "../../lib/format";
 import { LiveTranscript } from "./live-transcript";
 import { isIos } from "./media";
+import { isLocalId } from "./recorder-controller";
 import { useElapsedMs, useRecorder } from "./use-recorder";
 import { Waveform } from "./waveform";
 
@@ -156,7 +157,7 @@ export function RecordPage() {
 
       {meetingId && (
         <div role="status" className="flex justify-center">
-          <UploadStatus status={upload} />
+          <UploadStatus status={upload} local={isLocalId(meetingId)} />
         </div>
       )}
 
@@ -185,7 +186,7 @@ export function RecordPage() {
         </div>
       )}
 
-      {meetingId && phase !== "idle" && phase !== "starting" && (
+      {meetingId && !isLocalId(meetingId) && phase !== "idle" && phase !== "starting" && (
         <LiveTranscript key={meetingId} meetingId={meetingId} />
       )}
 
@@ -218,10 +219,20 @@ export function RecordPage() {
 /** "Everything saved" vs. what is still waiting: the reassurance that makes long recordings bearable. */
 function UploadStatus({
   status,
+  local,
 }: {
   status: { pending: number; state: string; stall?: string } | undefined;
+  /** Started without a connection: nothing can be uploaded before the meeting exists. */
+  local: boolean;
 }) {
   const { t } = useTranslation();
+  if (local) {
+    return (
+      <Badge tone="warning" className="self-center">
+        {t("recorder.upload.offline")}
+      </Badge>
+    );
+  }
   const pending = status?.pending ?? 0;
   if (status?.stall) {
     return (

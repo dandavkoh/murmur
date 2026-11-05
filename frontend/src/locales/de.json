@@ -152,7 +152,12 @@
       "continue": "Aufnahme fortsetzen (neuer Abschnitt)",
       "finish": "Beenden und verarbeiten",
       "discard": "Lokale Aufnahme verwerfen",
-      "discardConfirm": "Wirklich verwerfen?"
+      "discardConfirm": "Wirklich verwerfen?",
+      "untitled": "Unbenannte Aufnahme",
+      "bodyUnknown": "„{{title}}“ wurde nicht abgeschlossen."
+    },
+    "indicator": {
+      "open": "Zurück zur Aufnahme"
     }
   },
   "uiDemo": {

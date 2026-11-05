@@ -1,6 +1,7 @@
 import { ApiError, api, NetworkError } from "../../lib/api";
 import type { components } from "../../lib/api-types";
 import { getRecorderStore, type SessionRecord, type SessionStore } from "./chunk-store";
+import { tryHold } from "./lock";
 import {
   createLevelMeter,
   keepAwake,
@@ -17,6 +18,22 @@ type Part = components["schemas"]["PartOut"];
 const STORE_ATTEMPTS = 3;
 const STORE_RETRY_MS = 500;
 const FINISH_TIMEOUT_MS = 30_000;
+const PROMOTE_RETRY_MAX_MS = 5_000;
+
+/**
+ * A recording started without a connection runs under a local id; chunks are kept as usual and
+ * the meeting is created on the server as soon as the network is back (`promote`).
+ */
+const LOCAL_PREFIX = "local-";
+export const isLocalId = (id: string): boolean => id.startsWith(LOCAL_PREFIX);
+
+const createMeeting = (mime: string, title: string) =>
+  api<Meeting>("/meetings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: "live", mime, ...(title.trim() && { title: title.trim() }) }),
+    signal: AbortSignal.timeout(FINISH_TIMEOUT_MS),
+  });
 
 /** MediaRecorder timeslice: at most this much audio is lost if the page dies. */
 export const CHUNK_MS = 3_000;
@@ -95,6 +112,9 @@ export class RecorderController {
   private titleSynced = "";
   private initDone: Promise<void> | null = null;
   private listening = false;
+  /** Recordings this tab owns (Web Locks); another tab's recordings are none of our business. */
+  private readonly held = new Map<string, () => void>();
+  private readonly promotions = new Map<string, Promise<string>>();
 
   constructor(private readonly store: SessionStore = getRecorderStore()) {}
 
@@ -126,15 +146,62 @@ export class RecorderController {
     let sessions: SessionRecord[];
     try {
       sessions = await this.store.listSessions();
+      const known = new Set(sessions.map((s) => s.meetingId));
+      for (const id of await this.store.listChunkedMeetings()) {
+        if (!known.has(id)) sessions.push(await this.recover(id));
+      }
     } catch {
       this.initDone = null; // try again on the next mount
       return; // IndexedDB unavailable (e.g. private mode): start() reports it
     }
-    await Promise.all(sessions.map((s) => this.uploaderFor(s.meetingId)));
-    this.update({ orphans: sessions.filter((s) => s.meetingId !== this.snap.meetingId) });
+    const mine: SessionRecord[] = [];
+    for (const s of sessions) if (await this.claim(s.meetingId)) mine.push(s);
+    await Promise.all(
+      mine.map((s) =>
+        isLocalId(s.meetingId)
+          ? this.promote(s.meetingId, s).catch(() => {}) // retried by finalize()
+          : this.uploaderFor(s.meetingId),
+      ),
+    );
+    this.update({ orphans: mine.filter((s) => s.meetingId !== this.snap.meetingId) });
   }
 
-  private async uploaderFor(meetingId: string): Promise<Uploader> {
+  /** Chunks without a session record (crash between the two writes): rebuild what we can. */
+  private async recover(meetingId: string): Promise<SessionRecord> {
+    const chunks = await this.store.listChunks(meetingId);
+    const local = isLocalId(meetingId);
+    const meeting = local ? null : await api<Meeting>(`/meetings/${meetingId}`).catch(() => null);
+    const part0 = local
+      ? null
+      : await api<Part>(`/meetings/${meetingId}/parts/0`).catch(() => null);
+    const rec: SessionRecord = {
+      meetingId,
+      title: meeting?.title ?? "",
+      mime: part0?.mime ?? pickMime() ?? "audio/webm",
+      part: Math.max(0, ...chunks.map((k) => k.part)),
+      chunks: chunks.length,
+      elapsedMs: 0,
+      phase: "stopped", // the user can only finish it: the true state is unknown
+    };
+    await this.store.putSession(rec).catch(() => {});
+    return rec;
+  }
+
+  private async claim(meetingId: string): Promise<boolean> {
+    if (this.held.has(meetingId)) return true;
+    const release = await tryHold(`murmur-recording-${meetingId}`);
+    if (release) this.held.set(meetingId, release);
+    return release !== null;
+  }
+
+  private release(meetingId: string): void {
+    this.held.get(meetingId)?.();
+    this.held.delete(meetingId);
+  }
+
+  /** Local (not yet created) meetings have no uploader: their chunks wait in the store. */
+  private async uploaderFor(meetingId: string): Promise<Uploader | null> {
+    if (isLocalId(meetingId)) return null;
     const known = this.uploaders.get(meetingId);
     if (known) return known;
     const u = await Uploader.create(meetingId, { store: this.store });
@@ -168,20 +235,15 @@ export class RecorderController {
       }
       const mime = pickMime();
       if (!mime) throw new RecorderFailure("unsupported");
-      const meeting = await api<Meeting>("/meetings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          source: "live",
-          mime,
-          ...(title.trim() && { title: title.trim() }),
-        }),
-      }).catch(() => {
+      // No connection: record anyway under a local id, the meeting is created later.
+      const meeting = await createMeeting(mime, title).catch((e) => {
+        if (e instanceof NetworkError) return null;
         throw new RecorderFailure("network");
       });
+      const id = meeting?.id ?? `${LOCAL_PREFIX}${crypto.randomUUID()}`;
       const session: SessionRecord = {
-        meetingId: meeting.id,
-        title: meeting.title,
+        meetingId: id,
+        title: meeting?.title ?? title.trim(),
         mime,
         part: 0,
         chunks: 0,
@@ -194,9 +256,11 @@ export class RecorderController {
       });
       void navigator.storage?.persist?.();
       this.session = session;
-      this.titleSynced = meeting.title;
-      this.update({ title: meeting.title, meetingId: meeting.id });
-      await this.uploaderFor(meeting.id);
+      await this.claim(id);
+      this.titleSynced = meeting?.title ?? "";
+      this.update({ title: meeting?.title ?? title, meetingId: id });
+      if (meeting) await this.uploaderFor(id);
+      else void this.promote(id, session).catch(() => {}); // retried by finalize()
       this.beginPart(stream, 0, 0);
     } catch (e) {
       if (stream) stopStream(stream);
@@ -317,11 +381,13 @@ export class RecorderController {
    * continue as a new part.
    */
   private async storeChunk(part: number, data: Blob): Promise<void> {
-    const uploader = this.uploaders.get(this.snap.meetingId ?? "");
-    if (this.storageFailed || !uploader) return;
+    const id = this.snap.meetingId;
+    if (this.storageFailed || !id) return;
     for (let attempt = 1; attempt <= STORE_ATTEMPTS; attempt++) {
       try {
-        await uploader.enqueue(part, this.seq, data);
+        const uploader = this.uploaders.get(id);
+        if (uploader) await uploader.enqueue(part, this.seq, data);
+        else await this.store.putChunk({ meetingId: id, part, seq: this.seq }, data); // local meeting
         this.seq++;
         if (this.session) {
           this.session = { ...this.session, chunks: this.seq, elapsedMs: elapsedMs(this.snap) };
@@ -399,7 +465,7 @@ export class RecorderController {
   async commitTitle(): Promise<void> {
     const { meetingId, title } = this.snap;
     const next = title.trim();
-    if (!meetingId || !next || next === this.titleSynced) return;
+    if (!meetingId || isLocalId(meetingId) || !next || next === this.titleSynced) return;
     try {
       await api(`/meetings/${meetingId}`, {
         method: "PATCH",
@@ -412,6 +478,75 @@ export class RecorderController {
     }
   }
 
+  // -- offline start --
+
+  private async sessionOf(meetingId: string): Promise<SessionRecord> {
+    const found =
+      (this.session?.meetingId === meetingId ? this.session : null) ??
+      this.snap.orphans.find((o) => o.meetingId === meetingId) ??
+      (await this.store.listSessions()).find((s) => s.meetingId === meetingId);
+    if (!found) throw new Error("session missing");
+    return found;
+  }
+
+  /** Creates the meeting of a local recording (retrying until the network is back), then re-keys. */
+  private promote(localId: string, session: SessionRecord): Promise<string> {
+    const known = this.promotions.get(localId);
+    if (known) return known;
+    const run = async (): Promise<string> => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const title = this.snap.meetingId === localId ? this.snap.title : session.title;
+          const meeting = await createMeeting(session.mime, title);
+          // Serialised with the chunk writes: nothing is written under either id meanwhile.
+          const done = this.writeChain.then(() => this.rekey(localId, meeting));
+          this.writeChain = done.catch(() => {});
+          await done;
+          return meeting.id;
+        } catch (e) {
+          if (!(e instanceof NetworkError)) throw e;
+          const wait = Math.min(backoffMs(attempt), PROMOTE_RETRY_MAX_MS);
+          await new Promise((r) => setTimeout(r, wait));
+        }
+      }
+    };
+    const promotion = run();
+    this.promotions.set(localId, promotion);
+    promotion.catch(() => this.promotions.delete(localId)); // a failed promotion may be retried
+    return promotion;
+  }
+
+  /** Moves chunks and session from the local id to the server's id, copy first, delete after. */
+  private async rekey(localId: string, meeting: Meeting): Promise<void> {
+    const base = await this.sessionOf(localId);
+    const chunks = await this.store.listChunks(localId);
+    for (const key of chunks) {
+      const data = await this.store.getChunk(key);
+      if (data) await this.store.putChunk({ ...key, meetingId: meeting.id }, data);
+    }
+    const next: SessionRecord = {
+      ...base,
+      meetingId: meeting.id,
+      title: base.title || meeting.title,
+    };
+    await this.store.putSession(next);
+    await this.claim(meeting.id);
+    for (const key of chunks) await this.store.deleteChunk(key);
+    await this.store.deleteSession(localId).catch(() => {});
+    this.release(localId);
+    if (this.snap.meetingId === localId) {
+      this.session = next;
+      this.titleSynced = meeting.title;
+      const typed = this.snap.title.trim();
+      this.update({ meetingId: meeting.id, title: typed ? this.snap.title : meeting.title });
+    } else {
+      this.update({
+        orphans: this.snap.orphans.map((o) => (o.meetingId === localId ? next : o)),
+      });
+    }
+    await this.uploaderFor(meeting.id); // picks up the re-keyed chunks and starts uploading
+  }
+
   // -- finishing --
 
   /**
@@ -419,11 +554,15 @@ export class RecorderController {
    * `finish`. Used for the active recording and for orphans. Returns null if it did not complete;
    * the data then stays on the device.
    */
-  async finalize(meetingId: string): Promise<string | null> {
+  async finalize(localOrRealId: string): Promise<string | null> {
+    let meetingId = localOrRealId;
     try {
-      const uploader = await this.uploaderFor(meetingId);
-      if (uploader.getStatus().stall) uploader.retry(); // "try again" after e.g. signing in anew
       await this.writeChain; // the last chunk may still be on its way into IndexedDB
+      if (isLocalId(meetingId))
+        meetingId = await this.promote(meetingId, await this.sessionOf(meetingId));
+      const uploader = await this.uploaderFor(meetingId);
+      if (!uploader) throw new Error("no uploader");
+      if (uploader.getStatus().stall) uploader.retry(); // "try again" after e.g. signing in anew
       await uploader.idle();
       if (meetingId === this.snap.meetingId) await this.commitTitle();
       await postFinish(meetingId);
@@ -445,6 +584,7 @@ export class RecorderController {
   private async forget(meetingId: string): Promise<void> {
     // A failing delete must not keep the UI stuck; at worst the dialog offers the meeting again.
     await this.store.deleteSession(meetingId).catch(() => {});
+    this.release(meetingId);
     this.uploaders.get(meetingId)?.close();
     this.uploaders.delete(meetingId);
     const { [meetingId]: _gone, ...uploads } = this.snap.uploads;

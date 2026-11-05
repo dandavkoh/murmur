@@ -63,10 +63,14 @@ export function ResumeDialog() {
       title={t("recorder.resumeDialog.title")}
       description={
         session
-          ? t("recorder.resumeDialog.body", {
-              title: session.title,
-              duration: formatDuration(session.elapsedMs / 1000),
-            })
+          ? session.elapsedMs > 0
+            ? t("recorder.resumeDialog.body", {
+                title: session.title || t("recorder.resumeDialog.untitled"),
+                duration: formatDuration(session.elapsedMs / 1000),
+              })
+            : t("recorder.resumeDialog.bodyUnknown", {
+                title: session.title || t("recorder.resumeDialog.untitled"),
+              })
           : undefined
       }
     >

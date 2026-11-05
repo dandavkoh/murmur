@@ -3,6 +3,7 @@ import { LayoutList, Mic, Settings, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router";
 import { RecorderGuard } from "../features/recorder/recorder-guard";
+import { RecordingIndicator } from "../features/recorder/recording-indicator";
 import { api } from "../lib/api";
 import type { components } from "../lib/api-types";
 import { AppBar } from "./ui/app-bar";
@@ -40,6 +41,7 @@ export function Shell() {
     <div className="relative isolate min-h-dvh">
       <AuroraBackground />
       <AppBar />
+      <RecordingIndicator />
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
         <PageTransition key={pathname}>
           <Outlet />

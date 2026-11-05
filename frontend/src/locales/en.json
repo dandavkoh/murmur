@@ -152,7 +152,12 @@
       "continue": "Continue recording (new section)",
       "finish": "Finish and process",
       "discard": "Discard local recording",
-      "discardConfirm": "Really discard?"
+      "discardConfirm": "Really discard?",
+      "untitled": "Untitled recording",
+      "bodyUnknown": "“{{title}}” was not finished."
+    },
+    "indicator": {
+      "open": "Back to the recording"
     }
   },
   "uiDemo": {

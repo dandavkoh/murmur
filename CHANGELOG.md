@@ -2,6 +2,14 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die REST-API (`/api`, OpenAPI unter `/docs`) ist öffentlicher Vertrag: Breaking Changes nur mit neuer Major-Version und Eintrag in [architecture.md §14](docs/architecture.md#14-entscheidungen-log).
 
+## [2.0.1] – 2026-11-06
+
+### Dokumentation
+
+- Betrieb ([docs/deployment.md](docs/deployment.md)): Übersicht, welcher Rechner was macht, und Anleitung „Update von 1.x auf 2.0“ (`WLK_*` entfernen, `checks.asr`).
+- murmur-asr ([docs/asr.md](docs/asr.md)): Abschnitt „Absichern“ (API-Key, Firewall, Offline-Modus), Einrichtung und Update aus dem Release-Tag, NVIDIA Container Toolkit, Backup.
+- `.env.example` und `asr/.env.example` empfehlen `ASR_API_KEY` im Betrieb.
+
 ## [2.0.0] – 2026-11-06
 
 ### Geändert

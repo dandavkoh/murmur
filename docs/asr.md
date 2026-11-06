@@ -4,7 +4,7 @@ Murmur transkribiert nicht selbst. Es schickt das gespeicherte Audio an den eige
 
 Bei uns läuft der Dienst auf **`mai.manner.local:9022`** (RTX 3080, 10 GB), Quellen und Konfiguration in **`/root/code/murmur-asr`**.
 
-Inhalt: [Überblick](#überblick) · [Modelle, Herkunft, Lizenzen](#modelle-herkunft-lizenzen) · [Hugging Face: Token und Freischaltung](#hugging-face-token-und-freischaltung) · [Einrichtung](#einrichtung-auf-mai) · [Konfiguration](#konfiguration) · [Technik](#technik) · [Hardware](#hardware) · [Qualität](#qualität) · [Prüfen](#prüfen) · [Aktualisieren](#aktualisieren) · [Fehlersuche](#fehlersuche)
+Inhalt: [Überblick](#überblick) · [Modelle, Herkunft, Lizenzen](#modelle-herkunft-lizenzen) · [Hugging Face: Token und Freischaltung](#hugging-face-token-und-freischaltung) · [Einrichtung](#einrichtung-auf-mai) · [Absichern](#absichern) · [Konfiguration](#konfiguration) · [Technik](#technik) · [Hardware](#hardware) · [Qualität](#qualität) · [Prüfen](#prüfen) · [Aktualisieren](#aktualisieren) · [Fehlersuche](#fehlersuche)
 
 ## Überblick
 
@@ -55,11 +55,12 @@ Nur `pyannote/speaker-diarization-community-1` braucht eine Freischaltung. Ein M
 
 ## Einrichtung auf `mai`
 
-Voraussetzungen: NVIDIA-Treiber ≥ 570 (CUDA 12.8; `mai` hat 580), Docker mit NVIDIA Container Toolkit, ~15 GB Platte für das Image, ~2 GB für die Modelle.
+Voraussetzungen: NVIDIA-Treiber ≥ 570 (CUDA 12.8; `mai` hat 580), Docker mit [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (Test: `docker run --rm --gpus all ubuntu nvidia-smi` zeigt die GPU), ~15 GB Platte für das Image, ~2 GB für die Modelle, Port 9022 vom Murmur-Server aus erreichbar.
 
 ```bash
-# Vom Entwicklerrechner: Ordner asr/ (Stand des Repos) nach mai kopieren
-git archive --format=tar HEAD:asr | ssh root@mai.manner.local 'mkdir -p /root/code/murmur-asr && tar -x -C /root/code/murmur-asr'
+# Vom Entwicklerrechner: Ordner asr/ des Releases nach mai kopieren (Tag = Murmur-Version, z. B. v2.0.0)
+git fetch --tags
+git archive --format=tar v2.0.0:asr | ssh root@mai.manner.local 'mkdir -p /root/code/murmur-asr && tar -x -C /root/code/murmur-asr'
 
 # Auf mai
 cd /root/code/murmur-asr
@@ -70,7 +71,7 @@ docker compose logs -f asr        # erster Start lädt die Modelle, dann "models
 curl localhost:9022/health        # {"status":"ok","ready":true,...}
 ```
 
-`git archive` überträgt nur eingecheckte Dateien; `.env` und das Volume bleiben bei einem Update erhalten.
+`git archive` überträgt nur eingecheckte Dateien des Tags; `.env` und das Volume bleiben bei einem Update erhalten. murmur-asr und Murmur immer aus demselben Tag betreiben, die interne API ist nur innerhalb eines Releases garantiert.
 
 In Murmurs `.env` (Server oder Entwicklerrechner):
 
@@ -83,6 +84,25 @@ ASR_API_KEY=             # derselbe Wert wie in asr/.env, falls dort gesetzt
 Alte Einträge `WLK_BASE_URL`/`WLK_LANGUAGE` liest Murmur nur, wenn `ASR_*` fehlt. Entfernen.
 
 **Alternative: im Murmur-Stack mitstarten** (NVIDIA-GPU auf dem Murmur-Host): `cp asr/.env.example asr/.env`, Werte eintragen, `docker compose --profile asr up --build -d`, in `.env` `ASR_BASE_URL=http://asr:8000`. Modelle liegen dann im Volume `asr-models`.
+
+## Absichern
+
+Ohne `ASR_API_KEY` nimmt der Dienst Audio von jedem Rechner im Netz an, und das Audio geht unverschlüsselt per HTTP von Murmur zu `mai`. **Empfohlen für den Betrieb:**
+
+1. **API-Key setzen** (auf `mai` und im Murmur-Server gleich):
+   ```bash
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   # mai: in /root/code/murmur-asr/.env  ASR_API_KEY=<key>, dann: docker compose up -d
+   # Murmur-Server: in .env              ASR_API_KEY=<key>, dann: docker compose up -d
+   curl -H "Authorization: Bearer <key>" http://mai.manner.local:9022/health   # ohne Header: 401
+   ```
+   Zwischen den beiden Neustarts schlagen Jobs fehl und werden automatisch wiederholt (`JOB_MAX_ATTEMPTS`); dafür eine ruhige Zeit wählen.
+2. **Port 9022 nur für den Murmur-Server öffnen** (Firewall auf `mai`, z. B. `ufw allow from <murmur-server-ip> to any port 9022`). Das begrenzt auch, wer Audio mitlesen könnte.
+3. **Nach dem ersten Start offline gehen:** `HF_HUB_OFFLINE=1` und `HF_TOKEN` leeren (siehe [Hugging Face](#hugging-face-token-und-freischaltung)).
+
+Stand `mai` (6.11.2026): noch ohne Key, Firewall-Regel und Offline-Modus. Für die Entwicklung so belassen; vor dem Produktivbetrieb die drei Punkte umsetzen.
+
+**Backup:** Der Dienst speichert keine Nutzerdaten. Zu sichern ist nur `/root/code/murmur-asr/.env` (Key, Token, Einstellungen), am besten im Passwort-Manager. Die Modelle lädt ein neuer Host selbst nach (mit `HF_TOKEN`).
 
 ## Konfiguration
 
@@ -212,7 +232,7 @@ uv run python testdata/live_eval.py testdata/out/de4.ogg  # Live im Echtzeittakt
 ## Aktualisieren
 
 ```bash
-git archive --format=tar HEAD:asr | ssh root@mai.manner.local 'tar -x -C /root/code/murmur-asr'
+git archive --format=tar v<neue-version>:asr | ssh root@mai.manner.local 'tar -x -C /root/code/murmur-asr'
 ssh root@mai.manner.local 'cd /root/code/murmur-asr && docker compose up -d --build'
 ```
 

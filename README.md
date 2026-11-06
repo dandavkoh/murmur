@@ -66,6 +66,8 @@ PWA ──Chunks (HTTPS)──► Backend (FastAPI) ──► /data (Audio, SQLi
 
 ## Schnellstart (Docker)
 
+> **Ausführliche Server-Anleitung** (eigenes Zertifikat, Caddy oder vorhandener nginx, Smartphones, Backup, Fehlersuche): [docs/deployment.md](docs/deployment.md)
+
 Voraussetzungen: Docker inkl. Compose v2, die Ports 80 und 443 frei, Zugriff auf WhisperLiveKit, den LLM-Server und das AD. `PUBLIC_HOST` muss per DNS auf den Docker-Host zeigen, auch von den Handys aus.
 
 ```bash
@@ -176,6 +178,8 @@ Interaktive Doku: `https://<PUBLIC_HOST>/docs`. Ausführliche Anleitung (Chunk-P
 
 ## Entwicklung
 
+> **Schritt-für-Schritt-Anleitung** (mit und ohne Docker, Live-Reload, VS Code, Smartphone per HTTPS): [docs/development.md](docs/development.md)
+
 ### Voraussetzungen
 
 | Tool | Version |
@@ -260,7 +264,7 @@ Wer lokal kein Python/Node/ffmpeg/WeasyPrint installieren will:
 docker compose -f compose.yaml -f compose.dev.yaml up --build
 ```
 
-- Backend mit Auto-Reload (`backend/app` gemountet): `http://localhost:8000` direkt, ohne TLS (das Mikrofon geht nur auf `localhost`). Caddy läuft wie in Produktion zusätzlich auf 80/443.
+- Backend mit Auto-Reload (`backend/app` gemountet): `http://localhost:8000` direkt, ohne TLS (das Mikrofon geht nur auf `localhost`). Caddy läuft wie in Produktion zusätzlich auf 80/443; `up --build app frontend` lässt ihn weg. Am Handy testen: `VITE_HTTPS=1` voranstellen.
 - Daten in `./data`
 - Frontend: Vite-Devserver mit HMR auf `http://localhost:5173` (`/api` geht an den `app`-Service)
 
@@ -307,6 +311,8 @@ npm run e2e           # ca. 3 Minuten; Bericht: npx playwright show-report
 ├─ Dockerfile            ein Image: Frontend-Build + Backend
 ├─ compose.yaml          app + caddy (+ Profil asr)
 ├─ compose.dev.yaml      Dev-Overrides (Reload)
+├─ compose.proxy.yaml    Override hinter eigenem Reverse Proxy (ohne Caddy)
+├─ deploy/nginx/         nginx-Vorlage für diesen Fall
 ├─ Caddyfile             HTTPS-Proxy (TLS, SSE, Größenlimit)
 ├─ scripts/              upload.sh (API-Beispiel), smoke.sh (Funktionstest), backup.sh, restore.sh, seed-meetings.sh
 └─ .env.example          Konfigurationsvorlage

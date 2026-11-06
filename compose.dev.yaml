@@ -17,6 +17,8 @@ services:
     working_dir: /app
     environment:
       VITE_API_TARGET: http://app:8000
+      VITE_HTTPS: ${VITE_HTTPS:-}  # VITE_HTTPS=1: self-signed HTTPS, for testing on a phone
+      CHOKIDAR_USEPOLLING: "true"  # file events from Windows/macOS bind mounts do not reach the container
     ports:
       - "5173:5173"
     volumes:

@@ -316,6 +316,7 @@ Bewusst weggelassen: Webhooks/Callbacks bei Fertigstellung (Polling und SSE reic
 - **`compose.dev.yaml`** (Override):
   - `app` mit gemountetem Quellcode und uvicorn `--reload`, Port 8000 direkt, Daten in `./data`
   - zusätzlich `frontend` (Vite-Devserver mit HMR), sobald das Frontend existiert (`frontend01`)
+- **`compose.proxy.yaml`** (Override für einen vorhandenen TLS-Proxy, aktiviert per `COMPOSE_FILE` in `.env`): Caddy startet nicht, `app` wird auf `APP_BIND:APP_PORT` (Default `127.0.0.1:8000`) veröffentlicht. Vorlage für nginx mit denselben Headern, Limits und SSE-Einstellungen wie im Caddyfile: `deploy/nginx/`. Anleitung: [deployment.md](deployment.md).
 - **Image:** läuft als unprivilegierter Nutzer `murmur` (uid 10001), `HEALTHCHECK` auf `/api/health`; `/data` gehört diesem Nutzer. `app` veröffentlicht keinen Port, nur Caddy ist von außen erreichbar.
 - **Backup:** `scripts/backup.sh` sichert `murmur.db` (per SQLite-`.backup`-API im laufenden Betrieb), `audio/` und `pdf/` als Tar. `scripts/restore.sh <tar>` stoppt `app`, ersetzt die drei Teile im Volume (inkl. alter WAL-Dateien) als uid 10001 und startet `app` wieder; geht auch auf einem frischen Host.
 - **Security-Header (Caddy):** HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (nur Mikrofon, nur eigene Origin), COOP und eine strikte CSP (`script-src 'self'`, Inline-Styles erlaubt für Motion). `/docs` (Swagger von CDN) ist von der CSP ausgenommen.
@@ -328,6 +329,8 @@ Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend0
 |---|---|---|
 | `PUBLIC_HOST` | `murmur.manner.local` | Hostname für Caddy/TLS und Links in Mails |
 | `CADDY_TLS` | `internal` | `internal` (Caddy-CA) oder `/certs/cert.pem /certs/key.pem` |
+| `COMPOSE_FILE` | – | Nur hinter eigenem Proxy: `compose.yaml:compose.proxy.yaml` (wird von Docker Compose gelesen, nicht von der App) |
+| `APP_BIND` / `APP_PORT` | `127.0.0.1` / `8000` | Nur mit `compose.proxy.yaml`: Adresse und Port, auf denen `app` für den Proxy lauscht |
 | `SESSION_SECRET` | – (Pflicht) | Signatur der Session-Cookies |
 | `SESSION_MAX_AGE_HOURS` | `720` | |
 | `API_TOKEN_MAX_DAYS` | `365` | Maximale Laufzeit persönlicher API-Tokens |

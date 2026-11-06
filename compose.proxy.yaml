@@ -1,0 +1,9 @@
+# Override for a host that already has a TLS reverse proxy (nginx, Traefik, IIS ...):
+# no Caddy, the app listens on 127.0.0.1:8000 and the proxy terminates HTTPS.
+# Activate it in .env with COMPOSE_FILE=compose.yaml:compose.proxy.yaml (see docs/deployment.md).
+services:
+  app:
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8000}:8000"
+  caddy:
+    profiles: ["caddy"]  # only starts with --profile caddy, i.e. never in this setup

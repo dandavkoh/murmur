@@ -1,0 +1,37 @@
+# Meeting pool, German. One contribution per line; lines starting with "~" are short interjections.
+Guten Morgen zusammen, ich würde vorschlagen, wir fangen direkt mit dem Stand der Lagerumstellung an.
+Die neuen Regale sind seit Montag aufgebaut, aber die Etiketten fehlen noch in Halle zwei.
+Wann sollen die Etiketten denn geliefert werden? Wir hatten ja eigentlich letzte Woche gesagt.
+Der Lieferant hat Donnerstag zugesagt, ich rufe heute Nachmittag noch einmal dort an.
+Gut, dann halten wir fest, dass Frau Berger beim Lieferanten nachfragt und uns bis Freitag Bescheid gibt.
+Ich habe noch eine Frage zum Budget, sind die zusätzlichen Gabelstapler da schon eingerechnet?
+Nein, die zwei Gabelstapler kommen aus dem Investitionsplan für das nächste Jahr.
+Das finde ich schwierig, weil wir sie eigentlich schon im Dezember für das Weihnachtsgeschäft brauchen.
+Dann müssen wir über eine Miete für drei Monate nachdenken, das wäre deutlich günstiger.
+Ich kann bis nächste Woche zwei Angebote für eine Kurzzeitmiete einholen.
+Beim Thema Schichtplan gibt es leider noch keine Einigung mit dem Betriebsrat.
+Was genau ist denn der Streitpunkt? Geht es um die Samstage oder um die Spätschicht?
+Hauptsächlich um die Samstage, der Betriebsrat möchte höchstens zwei pro Monat.
+Das sollte machbar sein, wenn wir die Aushilfen aus dem Sommer wieder anfragen.
+Wir haben beschlossen, dass maximal zwei Samstage pro Monat eingeplant werden.
+Zur Software: Das neue Lagerverwaltungssystem läuft im Testbetrieb ziemlich stabil.
+Es gab nur einen Fehler beim Import der Artikelstammdaten, der ist inzwischen behoben.
+Wie lange soll der Testbetrieb noch laufen, bevor wir umstellen?
+Ich würde zwei Wochen Parallelbetrieb vorschlagen, damit wir keine Bestände verlieren.
+Einverstanden, Umstellung dann am ersten Dezember, wenn bis dahin keine neuen Fehler auftreten.
+Wer schult eigentlich die Kolleginnen und Kollegen aus der Nachtschicht?
+Das übernehme ich, ich mache zwei Termine am Dienstag und Mittwoch um zweiundzwanzig Uhr.
+Offen ist noch, ob wir die alte Datenbank archivieren oder ganz abschalten.
+Rechtlich müssen wir die Daten zehn Jahre aufbewahren, also archivieren.
+Dann kläre ich mit der IT, wie viel Speicher wir dafür brauchen und was das kostet.
+Kurz noch zur Sicherheit: Im Oktober gab es zwei Beinahe-Unfälle an der Rampe drei.
+Da fehlt seit Wochen die Beleuchtung, das habe ich schon zweimal gemeldet.
+Das darf so nicht bleiben, ich gebe den Auftrag heute noch an die Haustechnik.
+Gibt es sonst noch Themen? Sonst würde ich vorschlagen, wir treffen uns wieder in zwei Wochen.
+Von meiner Seite nichts mehr, danke euch allen und einen schönen Tag.
+~Ja.
+~Genau.
+~Mhm, stimmt.
+~Okay.
+~Richtig.
+~Ja, gut.

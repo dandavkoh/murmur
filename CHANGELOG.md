@@ -2,6 +2,19 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die REST-API (`/api`, OpenAPI unter `/docs`) ist öffentlicher Vertrag: Breaking Changes nur mit neuer Major-Version und Eintrag in [architecture.md §14](docs/architecture.md#14-entscheidungen-log).
 
+## [Unreleased]
+
+### Geändert
+
+- **Eigener Transkriptionsdienst murmur-asr** (Ordner `asr/`, faster-whisper + pyannote) statt WhisperLiveKit. Erkennt mehr als 4 Sprecher (`ASR_MAX_SPEAKERS`), erkennt die Sprache pro Meeting und transkribiert eine 2-h-Aufnahme in ~5 statt ~32 min. Einrichtung: [docs/asr.md](docs/asr.md).
+- Konfiguration `ASR_BASE_URL`, `ASR_LANGUAGE`, `ASR_API_KEY`; `WLK_BASE_URL`/`WLK_LANGUAGE` werden nur noch gelesen, wenn `ASR_*` fehlt.
+- **Breaking:** `GET /api/health?deep=1` meldet die Prüfung als `checks.asr` statt `checks.wlk`.
+- Compose-Profil `asr` startet murmur-asr aus `asr/` (Konfiguration in `asr/.env`).
+
+### Entfernt
+
+- WhisperLiveKit: Git-Submodul `external/WhisperLiveKit`, `docs/whisperlivekit.md`, gedrosselte Einspeisung, Rückstau-Bremse und Neuanforderung verdächtiger Transkripte. Klonen braucht kein `--recurse-submodules` mehr.
+
 ## [1.0.0] – 2026-11-05
 
 Erste produktive Version.

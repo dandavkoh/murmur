@@ -79,7 +79,7 @@ async def test_failing_handler_backs_off_then_fails(meeting_id, monkeypatch):
 
     async def boom(job):
         calls.append(job.id)
-        raise RuntimeError("wlk down")
+        raise RuntimeError("asr down")
 
     monkeypatch.setitem(worker.HANDLERS, JobKind.transcribe, boom)
     job_id = add_job(meeting_id)
@@ -88,7 +88,7 @@ async def test_failing_handler_backs_off_then_fails(meeting_id, monkeypatch):
     job = job_row(job_id)
     assert (job.status, job.attempts) == (JobStatus.queued, 1)
     assert job.run_after > utcnow() + timedelta(seconds=worker.BACKOFF_BASE_S)  # 30 s * 2**1
-    assert "wlk down" in job.error
+    assert "asr down" in job.error
     assert worker.claim() is None  # still backing off
 
     for _ in range(2):

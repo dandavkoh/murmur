@@ -1,10 +1,10 @@
 # AGENTS.md – Murmur
 
-Leitfaden für KI-Agenten (und Menschen) in diesem Repository. Ergänzende Regeln: [backend/AGENTS.md](backend/AGENTS.md), [frontend/AGENTS.md](frontend/AGENTS.md).
+Leitfaden für KI-Agenten (und Menschen) in diesem Repository. Ergänzende Regeln: [backend/AGENTS.md](backend/AGENTS.md), [frontend/AGENTS.md](frontend/AGENTS.md), [asr/AGENTS.md](asr/AGENTS.md).
 
 ## Worum es geht
 
-Murmur ist eine PWA, mit der man Meetings aufnimmt oder Audiodateien hochlädt. Das Backend transkribiert sie on-prem (WhisperLiveKit), ordnet Sprecher zu und erstellt per LLM ein **faktentreues** Protokoll (Zusammenfassung, Beschlüsse, Aufgaben, offene Punkte, nächste Schritte), auf Wunsch als PDF per Mail.
+Murmur ist eine PWA, mit der man Meetings aufnimmt oder Audiodateien hochlädt. Das Backend transkribiert sie on-prem (eigener Dienst murmur-asr unter `asr/`), ordnet Sprecher zu und erstellt per LLM ein **faktentreues** Protokoll (Zusammenfassung, Beschlüsse, Aufgaben, offene Punkte, nächste Schritte), auf Wunsch als PDF per Mail.
 
 **Pflichtlektüre vor jeder Phase:**
 1. [docs/vision.md](docs/vision.md) – warum und für wen
@@ -32,6 +32,7 @@ Ist eine Aufgabe einer Phase unmöglich oder unsinnig geworden: nicht stillschwe
 
 - Akzeptanzkriterien der Phase erfüllt und **selbst geprüft** (Befehle ausgeführt, nicht nur angenommen)
 - Backend: `uv run ruff check`, `uv run ruff format --check`, `uv run pytest` sind grün
+- murmur-asr (falls `asr/` geändert): `uv run ruff check`, `uv run ruff format --check`, `uv run pytest` in `asr/`
 - Frontend: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` sind grün; keine hartcodierten UI-Texte, `en.json` und `de.json` sind deckungsgleich
 - Neue Konfiguration steht in `.env.example` **und** in architecture.md §12
 - README aktualisiert, falls sich Setup oder Befehle geändert haben
@@ -45,7 +46,7 @@ Ist eine Aufgabe einer Phase unmöglich oder unsinnig geworden: nicht stillschwe
   - Passwörter und Tokens werden nie geloggt oder gespeichert.
 - **Nichts erfinden.** Das Protokoll basiert nur auf dem Transkript. Belege (`refs`) werden im Code validiert, nicht nur per Prompt erbeten.
 - **LLM-agnostisch.** LLM-Aufrufe ausschließlich über `backend/app/llm.py` (LiteLLM). Kein anbieterspezifischer Code, Anbieterwechsel nur per `.env`.
-- **WhisperLiveKit** liegt als Submodul unter `external/WhisperLiveKit`. Dort **nichts ändern**, es dient nur als API-Referenz und für optionales Self-Hosting.
+- **murmur-asr** (`asr/`) ist ein eigenständiges Projekt mit eigenem Image und eigener [AGENTS.md](asr/AGENTS.md). Murmur spricht mit ihm nur über HTTP/WS (`backend/app/asr.py`, `backend/app/live.py`), geteilten Code gibt es nicht.
 - **Sprache:**
   - **Alles im Code ist Englisch:** Bezeichner, Kommentare, Docstrings, Log-Meldungen, Testnamen, API-Pfade, JSON-Felder, Fehlercodes, Commit-Messages.
   - Deutsch sind nur Texte, die Endnutzer vom Backend bekommen: `message` in API-Fehlern, `meeting.error`, Mails, PDF. Dazu kommt die Projektdoku unter `docs/` und in den Markdown-Dateien.
@@ -68,6 +69,9 @@ cd backend && uv run pytest
 cd frontend && npm install && npm run dev                 # http://localhost:5173
 cd frontend && npm run gen:api                            # Typen aus laufendem Backend
 
+# murmur-asr (eigener Transkriptionsdienst, Tests ohne GPU)
+cd asr && uv sync && uv run pytest
+
 # Docker
 docker compose up --build                                 # Produktion (mit Caddy/HTTPS)
 docker compose -f compose.yaml -f compose.dev.yaml up --build   # Dev mit Reload/HMR
@@ -77,7 +81,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build   # Dev mit Reload
 
 | Dienst | URL | Hinweis |
 |---|---|---|
-| WhisperLiveKit | `http://mai.manner.local:9020` | `/asr` (WS), `/v1/audio/transcriptions` |
+| murmur-asr | `http://mai.manner.local:9022` | `/health`, `/v1/transcribe`, `/v1/live` (WS); Betrieb: [docs/asr.md](docs/asr.md), auf `mai` unter `/root/code/murmur-asr` |
 | LLM (OpenAI-kompatibel) | `http://mai01.manner.local:8000/v1` | Modell `nvidia/Qwen3.8-27B-NVFP4`, kein API-Key |
 | Active Directory | `192.168.136.2:389` | Service-Account in `.env` |
 

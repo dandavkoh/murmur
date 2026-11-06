@@ -13,7 +13,7 @@ set -euo pipefail
 : "${SMOKE_PASSWORD:?set SMOKE_PASSWORD}"
 base="${MURMUR_URL:-https://localhost}"
 base="${base%/}/api"
-# Real speech is required: the real WLK rejects sample_speech.wav (a synthetic tone) as "no speech".
+# Real speech is required: murmur-asr finds no speech in sample_speech.wav (a synthetic tone).
 sample="${SMOKE_FILE:-$(dirname "$0")/../backend/tests/fixtures/tts_meeting.ogg}"
 mime="${SMOKE_MIME:-audio/ogg}"
 timeout_seconds="${SMOKE_TIMEOUT:-900}"

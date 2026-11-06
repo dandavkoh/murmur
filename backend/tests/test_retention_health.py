@@ -57,11 +57,11 @@ def test_health_is_public_and_shallow_by_default(client):
 
 def test_deep_health_reports_unreachable_dependencies(client, monkeypatch):
     s = get_settings()
-    monkeypatch.setattr(s, "wlk_base_url", "http://127.0.0.1:9")  # nothing listens there
+    monkeypatch.setattr(s, "asr_base_url", "http://127.0.0.1:9")  # nothing listens there
     monkeypatch.setattr(s, "llm_api_base", "http://127.0.0.1:9/v1")
     r = client.get("/api/health?deep=1")
     assert r.status_code == 503
     assert r.json() == {
         "status": "degraded",
-        "checks": {"db": "ok", "wlk": "error", "llm": "error"},
+        "checks": {"db": "ok", "asr": "error", "llm": "error"},
     }

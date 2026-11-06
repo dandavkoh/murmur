@@ -470,8 +470,8 @@ Besonders wichtig:
 - Compose-Profil asr baut asr/ statt des Submoduls. Entferne das Submodul external/WhisperLiveKit sauber (.gitmodules, git rm, Hinweise in README/AGENTS.md).
 - docs/whisperlivekit.md wird durch docs/asr.md ersetzt, mit Messwerten aus den Vorphasen. README, docs/development.md, docs/deployment.md, scripts/smoke.sh, AGENTS.md (Root und backend) und CHANGELOG.md aktualisieren.
 - Prüfe einen frischen Klon ohne Submodule mit docker compose up --build.
-- Der Parallelbetrieb ist der erste Test mit echten Aufnahmen: Schreib ein Skript, das gespeicherte echte Meetings zusätzlich durch WLK (9020) schickt und beide Ergebnisse vergleicht, und gib mir Stichproben zum Gegenhören.
-- Ziel ist, WLK vollständig zu löschen, im Repo und auf mai. Die Umstellung des Produktivbetriebs und das Löschen auf mai (Container, Images, Volumes, /root/code/WhisperLiveKit) machst du erst nach meiner ausdrücklichen Freigabe nach einer Woche Parallelbetrieb. Zeig mir vorher die Befehle.
+- Es gibt keinen Parallelbetrieb: Murmur wird direkt auf murmur-asr umgestellt, WLK nur gestoppt. Dokumentiere vorher den Rückweg (altes Murmur-Image + WLK-Container). Die ersten echten Meetings danach prüfen wir gemeinsam mit Stichproben zum Gegenhören.
+- Ziel ist, WLK vollständig zu löschen, im Repo und auf mai. Die Umstellung des Produktivbetriebs und das Löschen auf mai (Container, Images, Volumes, /root/code/WhisperLiveKit) machst du jeweils erst nach meiner ausdrücklichen Freigabe. Zeig mir vorher die Befehle.
 
 Aktualisiere die Roadmap und committe mit der Message "asr05: murmur-asr is the default, remove WhisperLiveKit".
 ```

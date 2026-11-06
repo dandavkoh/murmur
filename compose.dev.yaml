@@ -5,7 +5,7 @@
 services:
   app:
     ports:
-      - "8000:8000"
+      - "${APP_PORT:-8000}:8000"  # port taken (e.g. Portainer)? APP_PORT=8077 in .env
     volumes:
       - ./backend/app:/app/app
       - ./backend/tests:/app/tests

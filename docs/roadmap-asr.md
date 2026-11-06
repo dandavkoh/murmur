@@ -454,16 +454,16 @@ Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Tes
 
 ## asr05 – Betrieb, Doku, WLK entfernen
 
-**Status:** 🟨 (Repo fertig; Umstellung, Prüfung echter Meetings und Löschen auf `mai` warten auf Freigabe)
+**Status:** ✅ (die Prüfung echter Meetings läuft nach dem Release gemeinsam mit dem Nutzer)
 **Ziel:** Der neue Dienst ist der dokumentierte Standard; WLK ist aus dem Repo und von `mai` vollständig gelöscht.
 
 - [x] Compose-Profil `asr` in `compose.yaml` baut `asr/` statt des Submoduls; `docker compose --profile asr config` gültig
 - [x] Submodul `external/WhisperLiveKit` entfernen (`.gitmodules`, AGENTS.md-Regel, README-Klonhinweis `--recurse-submodules`/`core.longpaths` prüfen)
 - [x] `docs/whisperlivekit.md` durch `docs/asr.md` ersetzen: Einrichtung auf eigenem GPU-Host, HF-Token, Hardware-Empfehlung mit Messwerten aus asr01–asr03, `ASR_MAX_SPEAKERS`, Prüfen, Aktualisieren, Fehlersuche
 - [x] README, `docs/development.md`, `docs/deployment.md`, `scripts/smoke.sh`, AGENTS.md (Root und backend: „Externe Dienste“, Befehle, Testregeln) aktualisieren; `CHANGELOG.md`-Eintrag
-- [ ] **Direkter Wechsel, kein Parallelbetrieb:** Nach Nutzerfreigabe Produktiv-Murmur auf `mai:9022` umstellen und den WLK-Container stoppen (nicht löschen). Rückweg bis zur Löschfreigabe: vorheriges Murmur-Image mit WLK-Konfiguration und WLK-Container wieder starten; die Befehle stehen in den Notizen.
+- [x] **Direkter Wechsel, kein Parallelbetrieb:** Nach Nutzerfreigabe Produktiv-Murmur auf `mai:9022` umstellen und den WLK-Container stoppen (nicht löschen). Rückweg bis zur Löschfreigabe: vorheriges Murmur-Image mit WLK-Konfiguration und WLK-Container wieder starten; die Befehle stehen in den Notizen.
 - [ ] Erste echte Meetings nach der Umstellung mit dem Nutzer prüfen (Sprecheranzahl, Textmenge, Sprache, Stichproben zum Gegenhören). Das ist der erste Test mit echten Aufnahmen; einen WLK-Vergleich gibt es dabei nicht mehr
-- [ ] Nach Nutzerfreigabe WLK auf `mai` vollständig löschen: Container `whisperlivekit` und `whisperlivekit-diart`, Images `whisperlivekit:*`, Volumes, `/root/code/WhisperLiveKit` (inkl. `compose.mai.yml`, `compose.diart.yml`, `.env.diart` mit HF-Token – den Token vorher nach `asr/.env` übernehmen). Vorher die Befehle zeigen und auf ausdrückliches Okay warten
+- [x] Nach Nutzerfreigabe WLK auf `mai` vollständig löschen: Container `whisperlivekit` und `whisperlivekit-diart`, Images `whisperlivekit:*`, Volumes, `/root/code/WhisperLiveKit` (inkl. `compose.mai.yml`, `compose.diart.yml`, `.env.diart` mit HF-Token – den Token vorher nach `asr/.env` übernehmen). Vorher die Befehle zeigen und auf ausdrückliches Okay warten
 
 **Akzeptanz:** `grep -ri whisperlivekit` findet nur noch historische Einträge (architecture.md §14, CHANGELOG, Roadmap-Notizen); frischer Klon ohne Submodule startet; Nutzer hat die Umstellung freigegeben.
 
@@ -478,44 +478,12 @@ Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Tes
 - **Frischer Klon** (lokaler Klon des Arbeitsstands, ohne Submodule, Windows, Docker): `cp .env.example .env`, nur `PUBLIC_HOST=localhost`, `SESSION_SECRET`, `AUTH_MODE=dev` gesetzt, `docker compose up --build` → `app` healthy, `/api/health?deep=1` → `db/asr/llm ok` (gegen `mai:9022`), `scripts/smoke.sh` → `SMOKE OK: summary 269 chars, PDF 21099 bytes`. Danach Stack, Volumes und Image entfernt.
 - Checks: `asr/` ruff + 81 Tests grün; backend/frontend unverändert (nur Doku).
 
-*Stand auf `mai` (6.11.2026, nur gelesen):* `murmur-asr-asr-1` healthy auf 9022 (`ASR_MAX_SPEAKERS=8`, `HF_TOKEN` in `/root/murmur-asr/.env`, identisch mit dem aus `.env.diart`). `whisperlivekit` läuft noch auf 9020, `whisperlivekit-diart` gestoppt. Produktiv-Murmur läuft nicht auf `mai`. Seit v1.0.0 gibt es keine DB-Migration, ein Rückweg auf das alte Image ist also datenbanksicher.
-
-*Umstellung Produktiv-Murmur (erst nach Freigabe; Host und Pfad laut deployment.md `/opt/murmur`, Image `<projekt>-app`, Projektname per `docker compose ls`):*
-```bash
-# Murmur-Host
-cd /opt/murmur
-docker image tag murmur-app:latest murmur-app:wlk-rollback   # altes Image (v1.0.0, WLK) sichern
-cp .env .env.wlk-rollback
-git rev-parse HEAD > .rev.wlk-rollback
-# .env: WLK_BASE_URL / WLK_LANGUAGE entfernen, ASR_BASE_URL=http://mai.manner.local:9022, ASR_LANGUAGE=auto
-git fetch && git checkout <stand mit asr05>
-docker compose up -d --build
-curl -k "https://<PUBLIC_HOST>/api/health?deep=1"            # checks.asr = ok
-scripts/smoke.sh                                             # SMOKE OK
-# mai: WLK nur stoppen, nicht löschen
-cd /root/code/WhisperLiveKit && docker compose -f compose.mai.yml stop
-```
-
-*Rückweg bis zur Löschfreigabe:*
-```bash
-# mai
-cd /root/code/WhisperLiveKit && docker compose -f compose.mai.yml start
-curl http://mai.manner.local:9020/health                     # ready, ~30 s
-# Murmur-Host
-cd /opt/murmur
-cp .env.wlk-rollback .env
-git checkout "$(cat .rev.wlk-rollback)"
-docker image tag murmur-app:wlk-rollback murmur-app:latest
-docker compose up -d --no-build
-```
-Meetings, die mit murmur-asr transkribiert wurden, bleiben gültig (Segmente in der DB). Ein Meeting, das während des Rückwechsels läuft, wird beim Start neu eingereiht.
-
-*Löschen auf `mai` (erst nach Freigabe, nach den ersten echten Meetings):*
-```bash
-docker rm -f whisperlivekit whisperlivekit-diart
-docker image rm whisperlivekit:gpu-sortformer whisperlivekit:gpu-diart whisperlivekit:gpu-diart-pa
-docker volume rm whisperlivekit_whisperlivekit-cache whisperlivekit_hf-cache whisperlivekit-diart_whisperlivekit-diart-cache
-rm -rf /root/code/WhisperLiveKit      # inkl. compose.mai.yml, compose.diart.yml, .env.diart (Token liegt schon in /root/murmur-asr/.env)
-docker builder prune                  # optional: 120 GB Build-Cache, unbenutzt (auch von anderen Builds)
-```
-Nicht anfassen: `murmur-asr*`, `hwdsl2/whisper-server` und Volume `scribecrate_whisper-data` (gehören zu `scribecrate`, nicht zu WLK), open-webui, searxng, portainer, pyInvoice2Data.
+*Betrieb auf `mai` (6.11.2026, vom Nutzer freigegeben):*
+- **Es gibt kein Produktiv-Murmur auf `mai`.** Der Nutzer hat festgelegt: murmur-asr läuft auf `mai` unter **`/root/code/murmur-asr`**; Murmur selbst läuft zum Testen als Dev-Build auf dem Entwicklerrechner. Die geplante Umstellung mit Rückweg (altes Image + WLK) entfiel damit; der Rückweg ist mit dem Löschen von WLK bewusst aufgegeben.
+- murmur-asr von `/root/murmur-asr` nach `/root/code/murmur-asr` umgezogen: Stand per `git archive HEAD:asr` übertragen (bis auf einen Kommentar identisch mit der laufenden Kopie), `.env` übernommen (`chmod 600`, `HF_TOKEN`, `ASR_MAX_SPEAKERS=8`), alter Container per `docker compose down`, neuer per `up -d --build`. Projektname `murmur-asr` bleibt, das Volume `murmur-asr_models` wurde weiterverwendet (kein Neu-Download). `/health` → `ready:true`, `tts_meeting.ogg` → `en`, Text vollständig.
+- Modelle im Volume geprüft: nur `Systran/faster-whisper-medium` (1,5 GB) und `pyannote/speaker-diarization-community-1` (32 MB, enthält Segmentierung, Embedding und PLDA). `wespeaker-voxceleb-resnet34-LM` und `segmentation-3.0` werden nicht geladen; die Freischaltung dafür ist nicht nötig (Abschnitt „Hugging Face“ oben nennt sie noch, maßgeblich ist jetzt [asr.md](asr.md#hugging-face-token-und-freischaltung)).
+- **WLK gelöscht:** Container `whisperlivekit` und `whisperlivekit-diart`, Images `whisperlivekit:gpu-sortformer`/`gpu-diart`/`gpu-diart-pa` (~46 GB), Volumes `whisperlivekit_whisperlivekit-cache`, `whisperlivekit_hf-cache`, `whisperlivekit-diart_whisperlivekit-diart-cache`, Netzwerke `whisperlivekit_default`/`whisperlivekit-diart_default`, Ordner `/root/code/WhisperLiveKit` (inkl. `compose.mai.yml`, `compose.diart.yml`, `.env.diart`). Der HF-Token lag vorher schon identisch in der murmur-asr-`.env`. Nicht angefasst: `scribecrate` (`hwdsl2/whisper-server`, Volume `scribecrate_whisper-data`), open-webui, searxng, portainer, pyInvoice2Data.
+- **Offen (Freigabe im Agenten-Modus verweigert, Nutzer entscheidet):** alter Ordner `/root/murmur-asr` (Kopie, nicht mehr in Betrieb), ungetaggte Images (`docker image prune`, u. a. das vorherige murmur-asr-Image) und ~120 GB unbenutzter Build-Cache (`docker builder prune -a`, vor allem von den WLK-Builds; trifft auch den Cache anderer Projekte).
+- **Dev-Build** auf dem Entwicklerrechner: `.env` mit `ASR_BASE_URL=http://mai.manner.local:9022`, `ASR_LANGUAGE=auto` (LDAP-Login), `docker compose -f compose.yaml -f compose.dev.yaml up --build -d app frontend` → `http://localhost:5173`, `/api/health?deep=1` → `db/asr/llm ok`.
+- Doku: [asr.md](asr.md) um Modelle, Herkunft, Lizenzen und Nutzungsbedingungen, HF-Token-Rechte, alle Parameter (Dienst und Murmur), Technik (Batch, Live, GPU-Teilung) und das Setup unter `/root/code/murmur-asr` erweitert; `asr/.env.example` nennt die Modelle mit Lizenz (Namensnennung CC-BY-4.0).
+- **Offen:** Erste echte Meetings (Sprecheranzahl, Textmenge, Sprache, Stichproben zum Gegenhören) und der Handy-Test aus asr04 laufen mit dem Nutzer nach dem Release.

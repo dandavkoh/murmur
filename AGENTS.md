@@ -81,7 +81,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build   # Dev mit Reload
 
 | Dienst | URL | Hinweis |
 |---|---|---|
-| murmur-asr | `http://mai.manner.local:9022` | `/health`, `/v1/transcribe`, `/v1/live` (WS); Betrieb: [docs/asr.md](docs/asr.md) |
+| murmur-asr | `http://mai.manner.local:9022` | `/health`, `/v1/transcribe`, `/v1/live` (WS); Betrieb: [docs/asr.md](docs/asr.md), auf `mai` unter `/root/code/murmur-asr` |
 | LLM (OpenAI-kompatibel) | `http://mai01.manner.local:8000/v1` | Modell `nvidia/Qwen3.8-27B-NVFP4`, kein API-Key |
 | Active Directory | `192.168.136.2:389` | Service-Account in `.env` |
 

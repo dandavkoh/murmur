@@ -391,6 +391,92 @@ Aktualisiere die Roadmap, committe mit der Message "integration04: hardening & v
 
 ---
 
+## ASR (eigener Transkriptionsdienst statt WhisperLiveKit)
+
+Plan und Zielbild: [roadmap-asr.md](roadmap-asr.md). asr01–asr03 ändern Murmur nicht und dürfen parallel zu integration03 laufen; asr04/asr05 erst nach integration03 ✅ oder ausdrücklicher Freigabe. Für alle ASR-Phasen gilt: **`compose.mai.yml` und der WLK-Container auf mai (Port 9020) werden bis zur Löschfreigabe in asr05 nicht angefasst**, der neue Dienst läuft auf mai als eigenes Compose-Projekt auf Port 9022. SSH: `ssh root@mai.manner.local`.
+
+### asr01
+
+```text
+Starte Phase asr01 gemäß AGENTS.md.
+Lies zuerst docs/roadmap-asr.md komplett (Warum, Zielbild, asr01) und docs/whisperlivekit.md (Abschnitt „Mehr als 4 Sprecher“).
+
+Das ist ein Spike, kein Produktcode:
+- Recherchiere zuerst den aktuellen Stand von pyannote.audio (Pipeline, Lizenz, gated Modelle, Torch-/Python-Kompatibilität) und faster-whisper. Entscheide die Pipeline mit Begründung.
+- Baue auf mai einen Wegwerf-Container (eigenes Compose-Projekt, nicht in /root/code/WhisperLiveKit ändern außer lesen; den HF-Token aus .env.diart darfst du wiederverwenden, gib ihn nie aus).
+- Erzeuge die 8-Sprecher-Datei mit asr/spike/tts8.ps1. Frag mich nach einer echten Aufnahme mit 5–8 Personen und nach einer Langzeitaufnahme, bevor du die Messung abschließt.
+- Miss gegen WLK/Sortformer auf Port 9020 (nur Anfragen, keine Änderungen): Sprecher, Sprecherwechsel, Textmenge, Laufzeit, GPU-Spitze, RAM, mit max_speakers 4/8/auto.
+- Prüfe die Spracherkennung mit deutschen, englischen und französischen Aufnahmen, auch mit 20 s Stille am Anfang: richtige Sprache, kein übersetzter Text. Prüfe die Live-Machbarkeit (VAD + Embedding + Online-Clustering).
+- Ergebnis als Tabelle in die Roadmap-Notizen, Entscheidung weiter/abbrechen in architecture.md §14. Zeig mir das Ergebnis, bevor du die Phase abschließt.
+
+Räume am Ende die Test-Container auf mai auf (Images notieren, nicht löschen ohne Rückfrage). Committe mit der Message "asr01: spike faster-whisper + pyannote".
+```
+
+### asr02
+
+```text
+Starte Phase asr02 gemäß AGENTS.md.
+Lies zuerst docs/roadmap-asr.md (Zielbild, API, Verfahren, Konfiguration, asr02) und die Spike-Ergebnisse unter asr01.
+
+Besonders wichtig:
+- Nur das Nötigste: GET /health und POST /v1/transcribe. Keine Endpunkte, Backends oder Optionen, die Murmur nicht nutzt.
+- asr/ ist ein eigenständiges uv-Projekt mit eigenem Dockerfile und compose.yaml. Lege asr/AGENTS.md an (Stack, Befehle, Regeln analog backend/AGENTS.md: Englisch im Code, Konfiguration nur in config.py, keine Transkriptinhalte auf INFO, Subprozesse nie über eine Shell).
+- Wort→Sprecher-Zuordnung und Segmentbildung sind reine Funktionen mit gründlichen Unit-Tests. API-Tests laufen mit Fake-Modellen ohne GPU.
+- Client-Disconnect bricht den Job ab, Temp-Dateien werden immer gelöscht, ein GPU-Job zur Zeit.
+- Lösche den Spike-Code unter asr/spike/ außer tts8.ps1.
+
+Deploye auf mai:9022 und prüfe mit curl gegen tts_meeting.ogg, die 8-Sprecher-Datei und eine ≥ 1-h-Datei (Laufzeit, GPU-Spitze, Image-Größe). Aktualisiere die Roadmap und committe mit der Message "asr02: murmur-asr batch transcription".
+```
+
+### asr03
+
+```text
+Starte Phase asr03 gemäß AGENTS.md.
+Lies zuerst docs/roadmap-asr.md (API WS /v1/live, Verfahren „Live“, asr03), asr/AGENTS.md und backend/app/live.py, damit das Nachrichtenmodell zu Murmurs Live-Bridge passt.
+
+Besonders wichtig:
+- Gleiches Modell wie heute: Der Server sendet nach jeder Änderung den vollständigen Stand (segments + buffer), am Ende "done". Sprecher live über Embedding + Online-Clustering mit ASR_MAX_SPEAKERS.
+- Live hat Vorrang vor Batch auf der GPU. Mehrere Live-Sessions gleichzeitig müssen funktionieren.
+- Kein Leck bei Abbruch: ffmpeg-Prozess, Tasks und Puffer werden freigegeben. Teste das.
+- Schreib ein kleines Testskript, das eine Datei in 3-s-WebM-Chunks im Echtzeittakt sendet wie die PWA, und prüfe damit auf mai:9022, auch parallel zu einem Batch-Job.
+
+Aktualisiere die Roadmap und committe mit der Message "asr03: murmur-asr live preview".
+```
+
+### asr04
+
+```text
+Starte Phase asr04 gemäß AGENTS.md.
+Lies zuerst docs/roadmap-asr.md („Änderungen in Murmur“, asr04), docs/architecture.md (§1, §5, §12, §14), backend/app/wlk.py, backend/app/live.py und backend/app/worker.py.
+
+Besonders wichtig:
+- Prüfe, dass integration03 ✅ ist. Falls nicht, frag mich, bevor du Murmur änderst.
+- Keine Funktion darf verloren gehen: finales Transkript mit Sprechern und Sprache, Fortschrittsanzeige, Live-Vorschau mit Sprechern und degraded-Zustand, Health-Check, Retries, „keine Sprache erkannt“.
+- WLK_BASE_URL/WLK_LANGUAGE bleiben als Aliase lesbar. Das Umbenennen des Health-Felds wlk → asr kommt als Eintrag in architecture.md §14.
+- Drosselung, Backpressure und die Neuanforderung verdächtiger Transkripte fallen weg. Lösche den Code, statt ihn auszukommentieren.
+- fake_wlk.py wird zu fake_asr.py (Batch + Live); alle Tests und e2e/stack.py umstellen.
+- Teste selbst: Backend-DoD, npm run e2e, scripts/smoke.sh gegen mai:9022. Die Live-Aufnahme am Handy mache ich; gib mir dafür eine kurze Checkliste.
+
+Aktualisiere Roadmap und Doku und committe mit der Message "asr04: switch Murmur to murmur-asr".
+```
+
+### asr05
+
+```text
+Starte Phase asr05 gemäß AGENTS.md.
+Lies zuerst docs/roadmap-asr.md (asr05) und die Notizen von asr01–asr04.
+
+Besonders wichtig:
+- Compose-Profil asr baut asr/ statt des Submoduls. Entferne das Submodul external/WhisperLiveKit sauber (.gitmodules, git rm, Hinweise in README/AGENTS.md).
+- docs/whisperlivekit.md wird durch docs/asr.md ersetzt, mit Messwerten aus den Vorphasen. README, docs/development.md, docs/deployment.md, scripts/smoke.sh, AGENTS.md (Root und backend) und CHANGELOG.md aktualisieren.
+- Prüfe einen frischen Klon ohne Submodule mit docker compose up --build.
+- Ziel ist, WLK vollständig zu löschen, im Repo und auf mai. Die Umstellung des Produktivbetriebs und das Löschen auf mai (Container, Images, Volumes, /root/code/WhisperLiveKit) machst du erst nach meiner ausdrücklichen Freigabe nach einer Woche Parallelbetrieb. Zeig mir vorher die Befehle.
+
+Aktualisiere die Roadmap und committe mit der Message "asr05: murmur-asr is the default, remove WhisperLiveKit".
+```
+
+---
+
 ## Hilfs-Prompts
 
 **Phase nicht fertig geworden** (neue Session):

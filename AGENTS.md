@@ -9,7 +9,7 @@ Murmur ist eine PWA, mit der man Meetings aufnimmt oder Audiodateien hochlädt. 
 **Pflichtlektüre vor jeder Phase:**
 1. [docs/vision.md](docs/vision.md) – warum und für wen
 2. [docs/architecture.md](docs/architecture.md) – Zielarchitektur, Datenmodell, API, Entscheidungen
-3. die Roadmap der aktuellen Phase: [backend](docs/roadmap-backend.md) · [frontend](docs/roadmap-frontend.md) · [integration](docs/roadmap-integration.md)
+3. die Roadmap der aktuellen Phase: [backend](docs/roadmap-backend.md) · [frontend](docs/roadmap-frontend.md) · [integration](docs/roadmap-integration.md) · [asr](docs/roadmap-asr.md)
 
 ## Phasen-Workflow
 
@@ -24,7 +24,7 @@ Der Nutzer startet Arbeit mit Sätzen wie **„starte phase backend03“**, meis
 7. Am Ende kurz zusammenfassen, was erledigt ist und was die nächste Phase ist. **Die nächste Phase nicht selbst starten.**
 8. Committen nur, wenn der Nutzer es verlangt. Vorschlag für die Commit-Message: `backend03: LDAP-Auth & Ownership`.
 
-Reihenfolge: `backend01…10` → `frontend01…09` → `integration01…04`.
+Reihenfolge: `backend01…10` → `frontend01…09` → `integration01…04` → `asr01…05` (asr01–03 dürfen parallel zu integration03 laufen, siehe [roadmap-asr.md](docs/roadmap-asr.md)).
 
 Ist eine Aufgabe einer Phase unmöglich oder unsinnig geworden: nicht stillschweigend weglassen, sondern in „Notizen“ begründen und dem Nutzer melden.
 

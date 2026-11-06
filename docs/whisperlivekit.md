@@ -106,34 +106,20 @@ docker compose --profile asr up --build -d
 
 In `.env`: `WLK_BASE_URL=http://whisperlivekit:8000`.
 
-## Mehr als 4 Sprecher (z. B. bis 8)
+## Mehr als 4 Sprecher
 
-**Ungetestet** – Murmur ist nur mit Sortformer geprüft. Vor dem Umstellen auf einem zweiten Port ausprobieren.
+**Mit WLK derzeit nicht möglich.** Murmur selbst hat keine Grenze: Labels laufen `A` … `Z`, danach `S27`, `S28` …; Sprecher-Vorschläge und Protokoll funktionieren mit beliebig vielen. Die Grenze liegt in WLK.
 
-Sortformer hat fest **4 Sprecher-Kanäle** (`--sortformer-max-speakers` erlaubt nur 1–4). Bei einem fünften Sprecher landet dessen Text bei einem der vier Labels. Murmur selbst hat keine Grenze: Labels laufen `A` … `Z`, danach `S27`, `S28` …; Sprecher-Vorschläge und Protokoll funktionieren mit beliebig vielen.
+Sortformer hat fest **4 Sprecher-Kanäle** (`--sortformer-max-speakers` erlaubt nur 1–4). Getestet am 6.11.2026 mit einer synthetischen 8-Sprecher-Aufnahme (2,5 min): Ergebnis genau 4 Labels, die Sprecher 5–8 landen bei A–D.
 
-Für mehr Sprecher gibt es in WLK nur das zweite Backend **diart** (pyannote-Segmentierung + Sprecher-Embeddings, Online-Clustering). WLK reicht kein Sprecherlimit an diart durch; es gilt diarts Default (bis 20 Sprecher). Schritte:
+Das zweite WLK-Backend **diart** wurde am selben Tag auf `mai` (Port 9021, separates Compose-Projekt) getestet und ist für Murmur **unbrauchbar** (Stand `13ee851`):
 
-1. Auf Hugging Face mit einem Konto die Nutzungsbedingungen von [pyannote/segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) und [pyannote/embedding](https://huggingface.co/pyannote/embedding) akzeptieren und ein Read-Token erzeugen.
-2. In `compose.mai.yml`:
+- Startet erst nach mehreren Patches: fehlendes `libportaudio2` im Image, falsche Keyword-Argumente in `core.py`, pyannote 3.4 vs. huggingface_hub 1.x (`use_auth_token`), Sprecher als String statt Zahl, dazu `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`.
+- `diarization-diart` schließt `cu129` aus (CPU-Torch). Whisper läuft trotzdem auf der GPU, diart auf der CPU.
+- **Eine globale diart-Instanz für alle Sessions** (laut WLK-Kommentar bewusst, „sortformer is recommended“). Nach der ersten Session ist die Quelle geschlossen, Folge-Sessions bekommen die Sprecher der ersten.
+- diart taktet auf Echtzeit; was bis zum Session-Ende nicht diarisiert ist, fehlt im Ergebnis. Im Test: **2 statt 8 Sprecher, nur ~35 % des Textes.**
 
-   ```yaml
-       build:
-         args:
-           EXTRAS: cu129,diarization-diart        # statt diarization-sortformer
-       environment:
-         HF_TOKEN: ${HF_TOKEN}                    # Token aus Schritt 1, z. B. in .env neben der Compose-Datei
-       command:
-         # ... wie oben, aber statt der drei Sortformer-Zeilen:
-         - --diarization
-         - --diarization-backend
-         - diart
-   ```
-
-3. `docker compose -f compose.mai.yml up --build -d`, dann `docker logs whisperlivekit` auf Fehler beim Laden der pyannote-Modelle prüfen.
-4. Testen mit einer echten Aufnahme mit 5–8 Personen: Stimmen die Sprecherwechsel? Werden Sprecher über die Stunden hinweg wiedererkannt (Online-Clustering kann dieselbe Person nach einer langen Pause als neuen Sprecher führen)? GPU-Speicher mit `nvidia-smi` und `grep -c "out of memory"` beobachten.
-
-Bekannte Nachteile: diart verlangt ältere Abhängigkeiten (Torch < 2.9, siehe WLK `docs/dependency-audit.md`, dort mit Sicherheitshinweisen), die Modelle sind gated (Token nötig), und die Qualität bei Raummikrofonen ist für Murmur nicht gemessen. Wer meist ≤ 4 Personen hat, bleibt bei Sortformer.
+Für mehr als 4 Sprecher bräuchte es eine Offline-Diarisierung des gespeicherten Audios (z. B. pyannote `speaker-diarization-3.1` mit `max_speakers`) und eine Neuzuordnung der WLK-Segmente nach Zeitüberlappung, also eine Änderung in Murmur. Bis dahin bleibt Sortformer mit 4 Sprechern.
 
 ## Prüfen
 

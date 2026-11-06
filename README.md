@@ -3,7 +3,7 @@
 **Meetings aufnehmen. Protokoll bekommen.**
 Murmur ist eine mobile Web-App (PWA). Sie nimmt Termine auf oder nimmt Audiodateien entgegen, transkribiert sie im eigenen Netz, erkennt Sprecher und erstellt daraus ein **faktentreues, strukturiertes Protokoll**, auf Wunsch als PDF per Mail.
 
-> Status: **v2.0.0**. Änderungen: [CHANGELOG.md](CHANGELOG.md) · Fortschritt: [Roadmaps](#roadmap--arbeiten-mit-ki-agenten).
+> Status: **v2.0.1**. Änderungen: [CHANGELOG.md](CHANGELOG.md) · Fortschritt: [Roadmaps](#roadmap--arbeiten-mit-ki-agenten).
 
 ---
 

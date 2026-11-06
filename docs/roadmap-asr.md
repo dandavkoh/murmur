@@ -123,6 +123,8 @@ Modelle liegen in einem Volume (`/models`), nicht im Image.
 
 ### Hugging Face: was freigeschaltet werden muss
 
+> **Stand asr05:** Maßgeblich ist [asr.md](asr.md#hugging-face-token-und-freischaltung). Nötig ist nur `speaker-diarization-community-1`; es enthält Segmentierung, Embedding und PLDA selbst. Die unten genannten `wespeaker-voxceleb-resnet34-LM` und `segmentation-3.0` lädt der Dienst nicht. Dieser Abschnitt ist der Planungsstand.
+
 Die pyannote-Modelle sind „gated“: frei nutzbar, aber erst nach Zustimmung zu den Bedingungen auf Hugging Face (HF). Das muss ein Mensch mit seinem HF-Account einmalig im Browser tun; ein Agent darf das nicht.
 
 1. HF-Account anlegen bzw. einloggen (bei uns: `ddk-m`).

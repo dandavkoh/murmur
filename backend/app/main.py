@@ -124,7 +124,7 @@ def create_app(static_dir: Path = STATIC_DIR) -> FastAPI:
     setup_logging(settings.log_level)
     app = FastAPI(
         title="Murmur",
-        version="2.0.0",
+        version="2.0.1",
         description=API_DESCRIPTION,
         openapi_tags=TAGS,
         openapi_url="/openapi.json",

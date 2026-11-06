@@ -393,7 +393,7 @@ Aktualisiere die Roadmap, committe mit der Message "integration04: hardening & v
 
 ## ASR (eigener Transkriptionsdienst statt WhisperLiveKit)
 
-Plan und Zielbild: [roadmap-asr.md](roadmap-asr.md). asr01–asr03 ändern Murmur nicht und dürfen parallel zu integration03 laufen; asr04/asr05 erst nach integration03 ✅ oder ausdrücklicher Freigabe. Für alle ASR-Phasen gilt: **`compose.mai.yml` und der WLK-Container auf mai (Port 9020) werden bis zur Löschfreigabe in asr05 nicht angefasst**, der neue Dienst läuft auf mai als eigenes Compose-Projekt auf Port 9022. SSH: `ssh root@mai.manner.local`.
+Plan und Zielbild: [roadmap-asr.md](roadmap-asr.md). asr01–asr03 ändern Murmur nicht und dürfen parallel zu integration03 laufen; asr04/asr05 erst nach integration03 ✅ oder ausdrücklicher Freigabe. Für alle ASR-Phasen gilt: **`compose.mai.yml` und der WLK-Container auf mai (Port 9020) werden bis zur Löschfreigabe in asr05 nicht angefasst**, der neue Dienst läuft auf mai als eigenes Compose-Projekt auf Port 9022. SSH: `ssh root@mai.manner.local`. **In jeder ASR-Phase gilt der Qualitätsmaßstab aus der Roadmap:** murmur-asr wird auf denselben Dateien gegen WLK gemessen und darf in keiner Kennzahl schlechter sein; die Tabelle „murmur-asr vs. WLK“ gehört in die Notizen.
 
 ### asr01
 

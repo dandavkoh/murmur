@@ -23,6 +23,22 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 - **Komplexität in Murmur:** Die finale Transkription ist eigentlich ein Batch-Job. Weil WLK ein Streaming-Server ist, speist [backend/app/wlk.py](../backend/app/wlk.py) die Datei gedrosselt per WebSocket ein (4× Echtzeit, Backpressure, Stall-Timeouts) und fordert stillschweigend unvollständige Ergebnisse neu an (`_suspicious`). Ein Batch-Aufruf braucht davon nichts.
 - **Qualität:** Eine Offline-Diarisierung sieht das ganze Meeting auf einmal und clustert global. Sie sollte auch bei ≤ 4 Personen und über Stunden konsistenter sein als Streaming. asr01 muss das belegen.
 
+## Qualitätsmaßstab: mindestens WLK
+
+WLK ist die Messlatte, in **jeder** Phase und auf **denselben** Dateien gemessen (`asr/testdata/score.py`, ab asr05 echte Meetings). murmur-asr darf in keiner Kennzahl schlechter sein; besser bei > 4 Sprechern ist das Ziel.
+
+| Kennzahl | Hürde gegenüber WLK |
+|---|---|
+| Wortfehlerrate (Textqualität) | ≤ WLK |
+| Textmenge / Abdeckung (nichts verschluckt) | ≥ WLK |
+| Wörter beim richtigen Sprecher | ≥ WLK bei ≤ 4 Sprechern; bei 5–8 Sprechern deutlich besser |
+| Erkannte Sprecheranzahl | richtig bis `ASR_MAX_SPEAKERS` |
+| Erkannte Sprache (de/en/fr, auch mit stillem Anfang) | ≥ WLK, kein übersetzter Text |
+| Zeitstempel der Segmente (Sprung im Audio-Player) | Abweichung zur Wahrheitsdatei ≤ WLK |
+| Live: Verzögerung bis zum Text, Live-Sprecher | ≤ bzw. ≥ WLK-Live (gleiche Datei im Echtzeittakt) |
+
+Gleiches Whisper-Modell wie WLK (`medium`), damit Unterschiede aus dem Verfahren kommen und nicht aus dem Modell. Verfehlt eine Kennzahl die Hürde: erst Verfahren und Parameter nachbessern, dann ein größeres Modell (`large-v3-turbo`) prüfen; reicht beides nicht, wird abgebrochen und WLK bleibt. Die Messwerte stehen pro Phase als Tabelle „murmur-asr vs. WLK“ in den Notizen.
+
 ## Was Murmur heute von WLK nutzt (darf nicht verloren gehen)
 
 | Funktion | Heute | Neu |
@@ -124,14 +140,14 @@ Modelle liegen in einem Volume (`/models`), nicht im Image.
   - Szenarien: 2, 4, 6 und 8 Sprecher je auf **Deutsch, Englisch, Französisch**; je eine Datei mit 20 s Stille/Rauschen vor dem ersten Wort; eine **lange Datei (1–3 h)** aus wiederholten, gemischten Beiträgen mit wiederkehrenden Sprechern
   - echte Stimmen, so weit vorhanden: `backend/tests/fixtures/tts_meeting.ogg` (2 Sprecher, de) und `sample_speech.wav` aus dem Download-Ordner des Nutzers (29,5 s, englischer Dialog, 2 Sprecher; nicht ins Repo, Lizenz ungeklärt)
   - Audio wird nicht committet (gitignored), nur Generator und Dialog-Skripte
-- [ ] Auswertung automatisch gegen `truth.json` (kein Abhören nötig): erkannte Sprecheranzahl, Anteil der Wörter beim richtigen Sprecher (beste Zuordnung Label ↔ Sprecher), Wortfehlerrate grob, erkannte Sprache. Skript `asr/testdata/score.py`, wird in asr02–asr04 weiterverwendet
+- [ ] Auswertung automatisch gegen `truth.json` (kein Abhören nötig): erkannte Sprecheranzahl, Anteil der Wörter beim richtigen Sprecher (beste Zuordnung Label ↔ Sprecher), Wortfehlerrate, Textabdeckung, Abweichung der Zeitstempel, erkannte Sprache – also alle Kennzahlen des Qualitätsmaßstabs. Skript `asr/testdata/score.py`, wird in asr02–asr04 weiterverwendet
 - [ ] Spracherkennung: `auto` liefert bei allen Dateien die richtige Sprache und keinen übersetzten Text, auch mit stillem Anfang; Vergleich mit WLK auf denselben Dateien; Modellgröße `medium` vs. `large-v3-turbo` für Englisch/Französisch
 - [ ] Vergleich gegen WLK/Sortformer (Port 9020, nur lesend benutzen) mit demselben Score: Sprecher, Wortzuordnung, Textmenge, Laufzeit, GPU-Spitze (`nvidia-smi`, neben den anderen Diensten auf `mai`), RAM
 - [ ] `max_speakers` 4 vs. 8 vs. automatisch auf denselben Dateien
 - [ ] Live-Machbarkeit: VAD-Äußerungen aus einer Datei, Embedding + Online-Clustering, Latenz pro Äußerung, Trefferquote der Live-Labels
 - [ ] Image-Größe des Spike-Containers notieren
 
-**Akzeptanz:** Tabelle mit Messwerten in „Notizen“. In den 6- und 8-Sprecher-Szenarien werden ≥ 5 Sprecher getrennt, ohne Textverlust gegenüber WLK, und bei ≤ 4 Sprechern ist das Ergebnis nicht schlechter als Sortformer. Deutsch, Englisch und Französisch werden mit `auto` richtig erkannt, auch mit stillem Anfang. GPU-Spitze passt neben die übrigen Dienste auf `mai`. Entscheidung (weiter/abbrechen) mit Begründung in architecture.md §14.
+**Akzeptanz:** Tabelle „murmur-asr vs. WLK“ in „Notizen“; alle Hürden aus dem [Qualitätsmaßstab](#qualitätsmaßstab-mindestens-wlk) erfüllt. In den 6- und 8-Sprecher-Szenarien werden ≥ 5 Sprecher getrennt. Deutsch, Englisch und Französisch werden mit `auto` richtig erkannt, auch mit stillem Anfang. GPU-Spitze passt neben die übrigen Dienste auf `mai`. Entscheidung (weiter/abbrechen) mit Begründung in architecture.md §14.
 
 **Notizen:**
 - Ausgangslage 6.11.2026: synthetische 8-Sprecher-Datei (3 Windows-OneCore-Stimmen Hedda/Katja/Stefan, per ffmpeg `asetrate` tonhöhenverschoben, 21 Redebeiträge, 2,5 min). Sortformer: 4 Labels. diart in WLK: unbrauchbar. GPU auf `mai`: RTX 3080 mit 10 GB, ~4,5 GB belegt (WLK + anderer Dienst). **Grenze synthetischer Daten:** TTS-Stimmen sind sauberer und gleichmäßiger als echte Menschen in einem Raum. Der Spike beweist Funktion und Größenordnung, nicht die Qualität im Alltag; die prüft erst der Parallelbetrieb in asr05 mit echten Meetings, bevor WLK gelöscht wird. Ein HF-Token liegt auf `mai` in `/root/code/WhisperLiveKit/.env.diart` (vom diart-Test, kann wiederverwendet werden).
@@ -153,7 +169,7 @@ Modelle liegen in einem Volume (`/models`), nicht im Image.
 - [ ] Deploy auf `mai` (eigenes Compose-Projekt, Port 9022); `curl` gegen `tts_meeting.ogg` und die 8-Sprecher-Datei; Ergebnis entspricht dem Spike
 - [ ] Laufzeit und GPU-Spitze bei einer ≥ 1-h-Datei gemessen
 
-**Akzeptanz:** Auf `mai:9022` liefert `POST /v1/transcribe` für die Testdateien vollständigen Text und bei `ASR_MAX_SPEAKERS=8` mehr als 4 Sprecher; WLK auf 9020 läuft unverändert weiter; Image deutlich kleiner als die 23 GB von `whisperlivekit:gpu-sortformer` (Größe notieren).
+**Akzeptanz:** Auf `mai:9022` erfüllt `POST /v1/transcribe` auf allen Testdateien den [Qualitätsmaßstab](#qualitätsmaßstab-mindestens-wlk) (Tabelle „murmur-asr vs. WLK“, mindestens so gut wie im Spike) und liefert bei `ASR_MAX_SPEAKERS=8` mehr als 4 Sprecher; WLK auf 9020 läuft unverändert weiter; Image deutlich kleiner als die 23 GB von `whisperlivekit:gpu-sortformer` (Größe notieren).
 
 **Notizen:**
 
@@ -173,7 +189,7 @@ Modelle liegen in einem Volume (`/models`), nicht im Image.
 - [ ] Tests mit Fake-Modellen: Nachrichtenfolge, Flush am Ende, Abbruch mitten im Stream, Clustering-Funktion
 - [ ] Manueller Test auf `mai:9022` mit einem kleinen Skript, das eine Datei in 3-s-WebM-Chunks im Echtzeittakt sendet (wie die PWA); parallel ein Batch-Job
 
-**Akzeptanz:** Live-Text erscheint wenige Sekunden nach dem Sprechen, Sprecherwechsel werden live erkannt, ein parallel laufender Batch-Job bremst die Vorschau nicht spürbar; Tests grün.
+**Akzeptanz:** Dieselben Testdateien im Echtzeittakt an WLK-Live und murmur-asr-Live: Verzögerung bis zum Text ≤ WLK, Wortfehlerrate ≤ WLK, Live-Sprecher mindestens so treffsicher (Tabelle in „Notizen“). Ein parallel laufender Batch-Job bremst die Vorschau nicht spürbar; Tests grün.
 
 **Notizen:**
 
@@ -193,7 +209,7 @@ Modelle liegen in einem Volume (`/models`), nicht im Image.
 - [ ] Backend-DoD grün; `npm run e2e` grün; `scripts/smoke.sh` gegen `mai:9022` grün
 - [ ] Live-Aufnahme am Handy gegen `mai:9022`: Vorschau mit Sprechern, finales Protokoll
 
-**Akzeptanz:** Upload und Live-Aufnahme laufen end-to-end gegen `murmur-asr`; ein Meeting mit > 4 Personen hat bei `ASR_MAX_SPEAKERS=8` mehr als 4 Sprecher-Labels; alle Prüfungen grün.
+**Akzeptanz:** Upload und Live-Aufnahme laufen end-to-end gegen `murmur-asr`; ein Meeting mit > 4 Personen hat bei `ASR_MAX_SPEAKERS=8` mehr als 4 Sprecher-Labels; dieselben Testdateien einmal durch Murmur mit WLK und einmal mit murmur-asr hochgeladen: gespeichertes Transkript erfüllt den [Qualitätsmaßstab](#qualitätsmaßstab-mindestens-wlk) (prüft, dass beim Einbau nichts verloren geht); alle Prüfungen grün.
 
 **Notizen:**
 
@@ -208,7 +224,7 @@ Modelle liegen in einem Volume (`/models`), nicht im Image.
 - [ ] Submodul `external/WhisperLiveKit` entfernen (`.gitmodules`, AGENTS.md-Regel, README-Klonhinweis `--recurse-submodules`/`core.longpaths` prüfen)
 - [ ] `docs/whisperlivekit.md` durch `docs/asr.md` ersetzen: Einrichtung auf eigenem GPU-Host, HF-Token, Hardware-Empfehlung mit Messwerten aus asr01–asr03, `ASR_MAX_SPEAKERS`, Prüfen, Aktualisieren, Fehlersuche
 - [ ] README, `docs/development.md`, `docs/deployment.md`, `scripts/smoke.sh`, AGENTS.md (Root und backend: „Externe Dienste“, Befehle, Testregeln) aktualisieren; `CHANGELOG.md`-Eintrag
-- [ ] Produktiv-Murmur auf `mai:9022` umgestellt; eine Woche Parallelbetrieb mit echten Meetings. **Das ist der erste Test mit echten Aufnahmen:** Ein Skript schickt das gespeicherte Audio echter Meetings zusätzlich an WLK (9020) und vergleicht beide Ergebnisse (Sprecheranzahl, Textmenge, Sprache, Stichproben-Abschnitte für den Nutzer). Danach Nutzerfreigabe
+- [ ] Produktiv-Murmur auf `mai:9022` umgestellt; eine Woche Parallelbetrieb mit echten Meetings. **Das ist der erste Test mit echten Aufnahmen:** Ein Skript schickt das gespeicherte Audio echter Meetings zusätzlich an WLK (9020) und vergleicht beide Ergebnisse (Sprecheranzahl, Textmenge, Sprache, Stichproben-Abschnitte für den Nutzer). Ohne Wahrheitsdatei entscheidet der Nutzer anhand der Stichproben (gleiche Stelle, beide Transkripte nebeneinander), ob murmur-asr mindestens so gut ist. Danach Nutzerfreigabe
 - [ ] Nach Nutzerfreigabe WLK auf `mai` vollständig löschen: Container `whisperlivekit` und `whisperlivekit-diart`, Images `whisperlivekit:*`, Volumes, `/root/code/WhisperLiveKit` (inkl. `compose.mai.yml`, `compose.diart.yml`, `.env.diart` mit HF-Token – den Token vorher nach `asr/.env` übernehmen). Vorher die Befehle zeigen und auf ausdrückliches Okay warten
 
 **Akzeptanz:** `grep -ri whisperlivekit` findet nur noch historische Einträge (architecture.md §14, CHANGELOG, Roadmap-Notizen); frischer Klon ohne Submodule startet; Nutzer hat die Umstellung freigegeben.

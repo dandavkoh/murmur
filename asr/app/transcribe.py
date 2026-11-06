@@ -5,13 +5,15 @@ Models are duck-typed (real: app/models.py, tests: tests/fakes.py):
     detect_language(audio) -> (language, probability)
     transcribe(audio, language, word_timestamps) -> iterator of list[Word], one list per segment
     diarize(audio, max_speakers, check) -> list[Turn]; calls check() now and then (may raise)
+Live (app/live.py) additionally uses speech(), transcribe_text() and embed().
 """
 
 import asyncio
 import logging
 import threading
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -22,9 +24,65 @@ log = logging.getLogger(__name__)
 
 RATE = 16000
 HEARTBEAT_S = 10.0  # repeat the last progress line when nothing happens (queue, diarization)
-# ponytail: one process-wide lock = one GPU job at a time, no scheduling; per-GPU workers if
-# several GPUs or higher throughput are ever needed. Live (asr03) shares this lock.
-GPU_LOCK = asyncio.Lock()
+# ponytail: one batch job at a time and one model call at a time in one process, no real
+# scheduling; per-GPU workers if several GPUs or higher throughput are ever needed.
+BATCH_LOCK = asyncio.Lock()
+
+
+class Gpu:
+    """Model calls run one at a time; pending live work goes before batch work.
+
+    A batch job holds the GPU for its whole run but steps aside in yield_to_live(), which it
+    calls between Whisper segments and pyannote steps (via check()). A live session marks a whole
+    processing step as pending (live_step), so the batch job pauses once per live step instead of
+    slipping in between its model calls; a live step waits for at most one batch step (~1 s).
+    """
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._busy = False
+        self._live = 0  # live calls waiting + live steps running
+
+    @contextmanager
+    def use(self, live: bool) -> Iterator[None]:
+        with self._cond:
+            self._live += live
+            try:
+                self._cond.wait_for(lambda: not self._busy and (live or not self._live))
+            finally:
+                self._live -= live
+            self._busy = True
+        try:
+            yield
+        finally:
+            with self._cond:
+                self._busy = False
+                self._cond.notify_all()
+
+    @contextmanager
+    def live_step(self) -> Iterator[None]:
+        """Batch work stays paused from the first to the last model call of a live step."""
+        with self._cond:
+            self._live += 1
+        try:
+            yield
+        finally:
+            with self._cond:
+                self._live -= 1
+                self._cond.notify_all()
+
+    def yield_to_live(self) -> None:
+        """Called by the batch job while it holds the GPU."""
+        with self._cond:
+            if not self._live:
+                return
+            self._busy = False
+            self._cond.notify_all()
+            self._cond.wait_for(lambda: not self._busy and not self._live)
+            self._busy = True
+
+
+GPU = Gpu()
 _jobs: set[asyncio.Task] = set()  # strong refs: a job outlives its (disconnected) response
 
 
@@ -75,7 +133,22 @@ def _words(models, audio, language: str, emit: Callable[[dict], None], total: fl
 
 
 def _work(models, audio, language: str, max_speakers: int, emit, check) -> dict:
-    """Blocking, runs in a thread while GPU_LOCK is held."""
+    """Blocking, runs in a thread while BATCH_LOCK is held. Steps aside for live calls at every
+    progress event and pyannote hook."""
+
+    def step() -> None:
+        check()
+        GPU.yield_to_live()
+
+    def emit_step(event: dict) -> None:
+        emit(event)
+        GPU.yield_to_live()
+
+    with GPU.use(live=False):
+        return _steps(models, audio, language, max_speakers, emit_step, step)
+
+
+def _steps(models, audio, language: str, max_speakers: int, emit, check) -> dict:
     total = round(len(audio) / RATE, 1)
     t0 = time.monotonic()
     if language == "auto":
@@ -111,9 +184,9 @@ async def run(models, audio: np.ndarray, language: str, max_speakers: int) -> As
 
     async def job() -> None:
         try:
-            if GPU_LOCK.locked():
+            if BATCH_LOCK.locked():
                 events.put_nowait(progress("queued", 0.0, total))
-            async with GPU_LOCK:
+            async with BATCH_LOCK:
                 check()
                 result = await asyncio.to_thread(
                     _work, models, audio, language, max_speakers, emit, check

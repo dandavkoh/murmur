@@ -1,4 +1,4 @@
-"""murmur-asr: GET /health and POST /v1/transcribe (docs/roadmap-asr.md, "API")."""
+"""murmur-asr: GET /health, POST /v1/transcribe, WS /v1/live (docs/roadmap-asr.md, "API")."""
 
 import asyncio
 import hmac
@@ -11,12 +11,12 @@ from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
-from app import transcribe
+from app import live, transcribe
 from app.config import Settings, get_settings
 
 log = logging.getLogger("app")
@@ -128,6 +128,12 @@ def create_app(loader: Callable[[Settings], Any] = load_models) -> FastAPI:
                     yield json.dumps(event, ensure_ascii=False) + "\n"
 
         return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+    @app.websocket("/v1/live")
+    async def live_preview(ws: WebSocket, language: str = "auto") -> None:
+        """Binary messages: one continuous audio stream (WebM/Opus, header in the first one),
+        an empty message ends it. Text messages: update ... then done, or error."""
+        await live.serve(ws, app.state.models, language, settings.asr_max_speakers)
 
     return app
 

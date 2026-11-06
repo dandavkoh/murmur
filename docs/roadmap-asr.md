@@ -88,6 +88,7 @@ Nicht Teil der öffentlichen Murmur-API. Ist `ASR_API_KEY` gesetzt, verlangt jed
   ```
   {"type":"update","segments":[{"start_s":…,"end_s":…,"speaker":0,"text":"…"}],"buffer":"vorläufiger Text"}
   {"type":"done"}
+  {"type":"error","message":"…"}   (danach schließt der Server mit 1011; Murmur: Vorschau `degraded`)
   ```
   Das entspricht dem heutigen WLK-Modell (`lines` + `buffer_transcription`); `backend/app/live.py` ändert sich dadurch kaum.
 
@@ -323,21 +324,70 @@ Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Tes
 
 ## asr03 – Dienst: Live-Vorschau
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** `WS /v1/live` liefert eine Live-Vorschau mit Sprechern, gleichwertig zur heutigen WLK-Vorschau.
 
-- [ ] WebSocket: Bytes eines WebM/Opus-Parts annehmen, ffmpeg-Dekodierung als Subprozess (nie Shell), leere Nachricht = Ende, danach letzte Äußerung flushen und `done`
-- [ ] VAD-Äußerungen, feste Segmente + `buffer`, vollständiger Stand pro Nachricht
-- [ ] Online-Sprecher-Clustering mit `ASR_MAX_SPEAKERS`; Schwellwert als benannte Konstante, im Spike kalibriert
-- [ ] Live-Spracherkennung: aus den ersten Äußerungen, danach festgehalten; Test mit englischer und französischer Datei
-- [ ] Vorrang Live vor Batch (gemeinsame Sperre), mehrere Live-Sessions gleichzeitig
-- [ ] Sitzungsende ohne Leck: ffmpeg-Prozess, Tasks und Puffer werden bei Abbruch freigegeben
-- [ ] Tests mit Fake-Modellen: Nachrichtenfolge, Flush am Ende, Abbruch mitten im Stream, Clustering-Funktion
-- [ ] Manueller Test auf `mai:9022` mit einem kleinen Skript, das eine Datei in 3-s-WebM-Chunks im Echtzeittakt sendet (wie die PWA); parallel ein Batch-Job
+- [x] WebSocket: Bytes eines WebM/Opus-Parts annehmen, ffmpeg-Dekodierung als Subprozess (nie Shell), leere Nachricht = Ende, danach letzte Äußerung flushen und `done`
+- [x] VAD-Äußerungen, feste Segmente + `buffer`, vollständiger Stand pro Nachricht
+- [x] Online-Sprecher-Clustering mit `ASR_MAX_SPEAKERS`; Schwellwert als benannte Konstante, im Spike kalibriert
+- [x] Live-Spracherkennung: aus den ersten Äußerungen, danach festgehalten; Test mit englischer und französischer Datei
+- [x] Vorrang Live vor Batch (gemeinsame Sperre), mehrere Live-Sessions gleichzeitig
+- [x] Sitzungsende ohne Leck: ffmpeg-Prozess, Tasks und Puffer werden bei Abbruch freigegeben
+- [x] Tests mit Fake-Modellen: Nachrichtenfolge, Flush am Ende, Abbruch mitten im Stream, Clustering-Funktion
+- [x] Manueller Test auf `mai:9022` mit einem kleinen Skript, das eine Datei in 3-s-WebM-Chunks im Echtzeittakt sendet (wie die PWA); parallel ein Batch-Job
 
 **Akzeptanz:** Dieselben Testdateien im Echtzeittakt an WLK-Live und murmur-asr-Live: Verzögerung bis zum Text ≤ WLK, Wortfehlerrate ≤ WLK, Live-Sprecher mindestens so treffsicher (Tabelle in „Notizen“). Ein parallel laufender Batch-Job bremst die Vorschau nicht spürbar; Tests grün.
 
 **Notizen:**
+
+*Umsetzung 6.11.2026:*
+- `app/live.py`: ffmpeg dekodiert den Stream fortlaufend (stdin → PCM, nie Shell). Verarbeitet wird, sobald ≥ 2 s neues Audio da sind oder der Decoder 0,3 s ruhig ist (bei 3-s-Chunks also einmal pro Chunk).
+  - VAD (Silero aus faster-whisper, CPU) auf dem noch offenen Audio. Eine Äußerung ist fertig, wenn danach ≥ 0,3 s Stille folgt; längere Rede wird bei 8 s geschnitten.
+  - Fertige Äußerung: Whisper (Beam 5) + Embedding in einem GPU-Aufruf. Offene Äußerung: Whisper (Beam 1) als `buffer`.
+  - Als Kontext bekommt Whisper die letzten 2 Segmente als `initial_prompt` (wie WLK). Das senkte die WER bei fr4 0,204 → 0,184 und bei de4 0,152 → 0,135.
+  - Im Speicher liegt nur das noch offene Audio (≤ 8 s + Chunk). Entschiedenes Audio wird sofort verworfen.
+- Live-Sprecher: Embedding mit dem Embedding-Modell der pyannote-Pipeline (`pipeline._embedding`, privates Attribut von pyannote 4; kein zweites Modell auf der GPU). Online-Clustering wie im Spike: Schwelle 0,45, Äußerungen < 1 s eröffnen keinen neuen Sprecher, höchstens `ASR_MAX_SPEAKERS`.
+- Sprache: `auto` erkennt pro Äußerung und hält die Sprache fest, sobald eine Äußerung mit p ≥ 0,8 kommt. In allen Läufen (de/en/fr) war das die erste Äußerung, richtig erkannt (Log `live language …`).
+- Nachrichtenmodell wie geplant, zusätzlich `{"type":"error"}` mit Close 1011 (siehe API). Ein leerer Anfangszustand wird nicht gesendet.
+- **GPU-Teilung:** `transcribe.Gpu` statt der einen Sperre.
+  - Ein Batch-Job hält die GPU und tritt bei jedem Fortschritt und jedem pyannote-Hook ab, wenn Live-Arbeit ansteht.
+  - Eine Live-Session meldet ihren ganzen Verarbeitungsschritt an (`live_step`), sonst schlüpft der Batch-Job zwischen ihre 2–3 Modellaufrufe. Gemessen: 1 Live + Batch kostete vorher +1,0 s Text-Verzögerung, danach +0,5 s.
+  - `BATCH_LOCK` (asyncio) hält wie bisher höchstens einen Batch-Job, die anderen melden `queued`.
+- **Leck-Fund durch den Abbruch-Test:** Nach `proc.kill()` hing `proc.wait()` für immer, weil niemand mehr das stdout von ffmpeg las (asyncio wartet, bis alle Pipes geschlossen sind). Jetzt räumt `finally` per `communicate()` auf; der Test prüft ffmpeg beendet, keine Tasks übrig, kein `Session`-Objekt mehr im Speicher.
+- Code-Review (Subagent): kein Deadlock, kein Leck, nichts doppelt oder verloren in der Schnitt-Arithmetik. Umgesetzt: Bei einem Decoder-Fehler wird erst das bereits Dekodierte geflusht, dann der Fehler gemeldet. Geprüft und verworfen: Auth am WS fehlt nicht (Test), Silero-VAD ist zustandslos pro Aufruf und darf parallel laufen.
+- `websockets` ist neue Abhängigkeit (uvicorn braucht es für WS, `live_eval.py` als Client). Keine neue Konfiguration.
+- `testdata/live_eval.py` schickt eine Datei als WebM/Opus (48 kHz, wie MediaRecorder) in 3-s-Stücken im Echtzeittakt, an murmur-asr oder mit `--wlk` an WLK-`/asr`.
+  - **Text-Verzögerung** wird ohne Zeitstempel gemessen, also für beide Protokolle gleich: alle 0,5 s die angezeigten Wörter zählen; Verzögerung = gesendetes Audio minus Zeitpunkt, zu dem die Wahrheit so viele Wörter gesprochen hatte.
+  - „sichtbar“ = feste Segmente + `buffer` (was der Nutzer sieht), „fest“ = nur Segmente. Halluzinierte Zusatzwörter verkürzen den Wert (fr4: 0,0–1,0 s).
+- Verworfen beim Tuning: Äußerungen bis 15 s (Spike-Wert) gaben bei de2 Text-Verzögerung p90 11,5 s und Sprecherwechsel-Trefferquote 0,76. 6 s verschlechterten die WER (de2 0,153 → 0,181) bei kaum weniger Verzögerung. 8 s ist der Kompromiss.
+
+*murmur-asr-Live vs. WLK-Live* (`live_eval.py`, Client Windows, je allein auf `mai`, `ASR_MAX_SPEAKERS=8`; Verzögerung Median / p90):
+- murmur-asr-Live ist deterministisch: zwei Läufe von fr4 und fr8 waren identisch.
+- WLK-Live streut stark: fr4 WER 0,149 / 0,303 (im 2. Lauf 20 s Rückstand und 13 % Text verschluckt), fr8 0,236 / 0,267. Bei fr4/fr8 steht deshalb das Mittel aus 2 WLK-Läufen.
+
+| Datei | Text sichtbar asr / WLK | Text fest asr / WLK | WER asr / WLK | Wort→Sprecher asr / WLK | Sprecher asr / WLK | Ende → `done` asr / WLK |
+|---|---|---|---|---|---|---|
+| de2 | 5,5 / 9,3 vs. 9,0 / 12,2 s | 8,7 / 12,8 vs. 10,3 / 13,5 s | 0,153 / 0,173 | 0,94 / 0,92 | 2 / 2 | 0,3 / 1,0 s |
+| de4 | 4,0 / 6,5 vs. 4,3 / 6,3 s | 7,2 / 10,4 vs. 5,6 / 8,0 s | 0,135 / 0,160 | 0,91 / 0,96 | 4 / 4 | 0,2 / 0,8 s |
+| en4 | 3,5 / 5,0 vs. 3,6 / 4,9 s | 6,0 / 8,6 vs. 4,9 / 6,9 s | 0,039 / 0,039 | 0,92 / 0,94 | 4 / 4 | 0,2 / 1,3 s |
+| fr4 | 1,0 / 3,1 vs. Ø 9,4 / 19,0 s | 3,6 / 7,1 vs. Ø 13,6 / 22,1 s | 0,184 / Ø 0,226 | 0,92 / Ø 0,93 | 4 / 4 | 0,2 / 1,3 s |
+| de8 | 7,5 / 16,5 vs. 9,7 / 14,3 s | 10,5 / 19,6 vs. 11,2 / 17,2 s | 0,201 / 0,201 | 0,79 / 0,58 | 8 / 4 | 0,3 / 1,0 s |
+| fr8 | 6,0 / 8,6 vs. Ø 8,0 / 13,3 s | 9,0 / 13,1 vs. Ø 9,5 / 14,4 s | 0,271 / Ø 0,252 | 0,86 / Ø 0,56 | 8 / 4 | 0,2 / 1,2 s |
+
+*Bewertung gegen die Akzeptanz:*
+- **Verzögerung bis zum Text:** Der sichtbare Text (inkl. `buffer`) ist im Median überall ≤ WLK. Ausnahme p90 bei de8 (16,5 gegen 14,3 s); dort fehlen murmur-asr mehr Wörter (Coverage 0,814 gegen 0,841), und fehlende Wörter zählen in dieser Messung als „noch nicht angezeigt“. Der feste Text kommt bei de4/en4 ~1 s später als bei WLK, weil murmur-asr erst am Äußerungsende festschreibt. Untergrenze bei 3-s-Chunks: Chunk-Takt + 0,3 s Pause + 0,4 s VAD-Polster.
+- **WER:** ≤ WLK in allen Dateien außer fr8 (+1,9 Punkte gegen das WLK-Mittel, innerhalb der WLK-Streuung 0,236–0,267). Die Coverage ist bei fr8 besser (0,826 gegen 0,80–0,81).
+  - Der Whisper-Kontext ist insgesamt ein Gewinn (Summe der WER über die 6 Dateien −0,015), aber nicht überall: de4 −0,017, fr4 −0,020, fr8 −0,002, en4 ±0, de2 +0,012, de8 +0,012.
+- **Live-Sprecher:**
+  - Bei 8 Sprechern deutlich besser: 8 statt 4 erkannt, 0,79–0,86 gegen 0,50–0,61.
+  - Bei 2 Sprechern besser (0,94 gegen 0,92).
+  - Bei 4 Sprechern etwas schlechter: 0,91–0,92 gegen 0,94–0,96. Ursache: Bei schnellen Sprecherwechseln ohne 0,3 s Pause umfasst eine VAD-Äußerung zwei Sprecher (Wechsel-Trefferquote 0,83–0,86 gegen 0,97–1,0).
+  - **Vom Nutzer als gleichwertig akzeptiert** (6.11.2026): Die Live-Labels sind nur Vorschau, das Protokoll kommt aus dem Batch (0,98–0,99).
+- **Parallel zum Batch-Job** (2-h-Datei `de6_long`):
+  - 1 Live-Session daneben: de4 Text sichtbar 4,5 / 7,3 s statt 4,0 / 6,5 s allein, WER unverändert 0,135; der Batch-Job dauerte 314 s statt 290 s.
+  - 3 Live-Sessions (de4, en4, fr4) gleichzeitig mit dem Batch (vor `live_step`): WER und Sprecher unverändert (0,138 / 0,039 / 0,178), sichtbarer Text ~1 s später; Batch 360 s, Ergebnis gleich (WER 0,170, 6 Sprecher).
+  - GPU-Spitze der ganzen Karte dabei 8,9 GB (vorher 6,9 GB mit WLK und pyInvoice2Data).
+- Offen für später: Feinere Sprecherwechsel im Live (z. B. Embedding-Wechsel innerhalb einer Äußerung erkennen), falls die Vorschau mit echten Meetings stört. Erst nach asr05 mit echten Aufnahmen beurteilen.
 
 ---
 

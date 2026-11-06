@@ -330,7 +330,8 @@ Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend0
 | `PUBLIC_HOST` | `murmur.manner.local` | Hostname für Caddy/TLS und Links in Mails |
 | `CADDY_TLS` | `internal` | `internal` (Caddy-CA) oder `/certs/cert.pem /certs/key.pem` |
 | `COMPOSE_FILE` | – | Nur hinter eigenem Proxy: `compose.yaml:compose.proxy.yaml` (wird von Docker Compose gelesen, nicht von der App) |
-| `APP_BIND` / `APP_PORT` | `127.0.0.1` / `8000` | Nur mit `compose.proxy.yaml`: Adresse und Port, auf denen `app` für den Proxy lauscht |
+| `APP_BIND` / `APP_PORT` | `127.0.0.1` / `8000` | Mit `compose.proxy.yaml`: Adresse und Port, auf denen `app` für den Proxy lauscht. `APP_PORT` gilt auch für `compose.dev.yaml` |
+| `WEB_PORT` | `5173` | Nur `compose.dev.yaml`: Host-Port des Vite-Devservers |
 | `SESSION_SECRET` | – (Pflicht) | Signatur der Session-Cookies |
 | `SESSION_MAX_AGE_HOURS` | `720` | |
 | `API_TOKEN_MAX_DAYS` | `365` | Maximale Laufzeit persönlicher API-Tokens |

@@ -40,7 +40,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build app frontend
 
 - **Live-Reload:** `backend/app` und `frontend/` sind in die Container gemountet. Eine gespeicherte Python-Datei startet uvicorn neu, eine gespeicherte Frontend-Datei landet per HMR sofort im Browser. Das Frontend nutzt dafür Polling, weil Dateiereignisse von Windows-Laufwerken nicht im Container ankommen.
 - `app frontend` am Ende sorgt dafür, dass Caddy nicht mitstartet (der braucht Port 80/443 und ist für die Entwicklung unnötig).
-- Ist Port 8000 belegt (z. B. durch Portainer): `APP_PORT=8077` in `.env` eintragen. Das Backend ist dann direkt unter `http://localhost:8077` erreichbar; das Frontend auf 5173 merkt davon nichts.
+- Ports frei wählbar in `.env`: `APP_PORT` (Backend, Default 8000) und `WEB_PORT` (App, Default 5173), z. B. `APP_PORT=8077` wenn Portainer 8000 belegt. Das Frontend erreicht das Backend intern immer, die beiden sind unabhängig. Am Handy dann `https://<PC-IP>:<WEB_PORT>`.
 - Tests im Container: `docker compose -f compose.yaml -f compose.dev.yaml exec app uv run pytest`
 - Neue Python-Abhängigkeit oder `npm`-Paket: einmal `up --build` bzw. den `frontend`-Container neu starten (`npm ci` läuft beim Start).
 - Stoppen: `Strg+C`, aufräumen mit `docker compose -f compose.yaml -f compose.dev.yaml down` (die Daten in `./data` bleiben).

@@ -20,7 +20,7 @@ services:
       VITE_HTTPS: ${VITE_HTTPS:-}  # VITE_HTTPS=1: self-signed HTTPS, for testing on a phone
       CHOKIDAR_USEPOLLING: "true"  # file events from Windows/macOS bind mounts do not reach the container
     ports:
-      - "5173:5173"
+      - "${WEB_PORT:-5173}:5173"  # host port of the Vite dev server
     volumes:
       - ./frontend:/app
       - frontend-node-modules:/app/node_modules  # keep Linux modules apart from the host's

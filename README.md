@@ -23,7 +23,7 @@ Murmur ist eine mobile Web-App (PWA). Sie nimmt Termine auf oder nimmt Audiodate
 - 🔎 **Mit Belegen**: Jeder Eintrag verweist auf die Transkriptstelle (antippen springt hin und spielt das Audio ab). Unbelegtes fliegt raus.
 - 📄 **PDF & Mail**: schön gestaltetes PDF, optional automatisch nach dem Meeting per Mail
 - 🔐 **Windows-Login (AD/LDAP)**: Jeder sieht ausschließlich seine eigenen Meetings.
-- 🏠 **On-Prem**: Transkription (WhisperLiveKit) und LLM laufen im Firmennetz. Externe LLM-APIs (OpenAI, Anthropic, OpenRouter …) sind per Konfiguration möglich.
+- 🏠 **On-Prem**: Transkription (eigener Dienst `murmur-asr`) und LLM laufen im Firmennetz. Externe LLM-APIs (OpenAI, Anthropic, OpenRouter …) sind per Konfiguration möglich.
 - 🔌 **Offene API**: Andere Tools und Geräte nutzen dieselbe REST-API wie die App, per persönlichem API-Token (z. B. Raspberry Pi mit Raummikrofon, Sync-Skripte). Mehr dazu unter [API für andere Tools](#api-für-andere-tools).
 - 🧹 **Aufbewahrung**: Audiodateien werden nach X Tagen automatisch gelöscht, Protokolle bleiben.
 - 🐳 **Einfacher Betrieb**: ein `docker compose up`
@@ -113,17 +113,11 @@ Die Datei per Mail, AirDrop oder Dateiablage aufs Handy bringen. Dann:
 
 Alternativ ein Firmenzertifikat nutzen: `cert.pem` (inkl. Zwischenzertifikate) und `key.pem` nach `./certs/` legen und `CADDY_TLS=/certs/cert.pem /certs/key.pem` setzen. Dann entfällt die Installation auf den Geräten, sofern sie der Firmen-CA schon vertrauen.
 
-### WhisperLiveKit selbst mitstarten
+### Transkriptionsdienst murmur-asr
 
-Ausführliche Anleitung für einen eigenen WLK-Server (Version, Optionen, Prüfen, Fehlersuche): [docs/whisperlivekit.md](docs/whisperlivekit.md). **WLK muss mit `--backend-policy localagreement` laufen.** Mit dem Default `simulstreaming` lief die GPU voll und Text ging stillschweigend verloren (integration03).
+Murmur transkribiert über den eigenen Dienst `murmur-asr` (Ordner [`asr/`](asr/), faster-whisper + pyannote, Sprecher bis `ASR_MAX_SPEAKERS`). Er läuft auf einem GPU-Host als eigenes Compose-Projekt (`cd asr && docker compose up -d`, Port 9022); Murmur findet ihn über `ASR_BASE_URL`. Einrichtung und Hugging-Face-Freischaltung: [docs/roadmap-asr.md](docs/roadmap-asr.md#hugging-face-was-freigeschaltet-werden-muss).
 
-Nur nötig, wenn kein separater WLK-Server läuft. Braucht eine NVIDIA-GPU mit dem NVIDIA Container Toolkit. In `.env` `WLK_BASE_URL=http://whisperlivekit:8000` setzen, dann:
-
-```bash
-docker compose --profile asr up --build
-```
-
-Das Profil baut WhisperLiveKit aus dem Submodul (`git submodule update --init --recursive`), startet es mit faster-whisper, LocalAgreement, `medium`, Sortformer-Diarisierung und `--log-level INFO` und legt die Modelle im Volume `hf-cache` ab.
+Das Compose-Profil `asr` im Murmur-Stack baut noch WhisperLiveKit und passt nicht mehr zu Murmur; es wird in Phase asr05 auf `asr/` umgestellt.
 
 ### Konfiguration
 
@@ -133,7 +127,7 @@ Alle Einstellungen stehen kommentiert in [`.env.example`](.env.example). Vollst�
 |---|---|
 | App | `PUBLIC_HOST`, `SESSION_SECRET`, `CADDY_TLS` |
 | Login (AD) | `LDAP_SERVER_HOST`, `LDAP_APP_DN`, `LDAP_APP_PASSWORD`, `LDAP_SEARCH_BASE`, optional `LDAP_REQUIRED_GROUP` |
-| Transkription | `WLK_BASE_URL` |
+| Transkription | `ASR_BASE_URL`, optional `ASR_LANGUAGE`, `ASR_API_KEY` |
 | LLM | `LLM_MODEL`, `LLM_API_BASE`, `LLM_API_KEY`, `LLM_CONTEXT_TOKENS` |
 | Mail (optional) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` |
 | Aufbewahrung | `AUDIO_RETENTION_DAYS` |
@@ -341,5 +335,5 @@ Neue Session starten und den passenden Prompt aus [docs/session-prompts.md](docs
 | iPhone stoppt Aufnahme | iOS pausiert PWAs im Hintergrund oder bei Sperre. Display anlassen und nach Rückkehr „Fortsetzen“ wählen, es geht nichts verloren. |
 | Zertifikatswarnung am Handy | Caddy-Root-CA installieren, unter iOS zusätzlich vertrauen (siehe [HTTPS und Root-Zertifikat](#https-und-root-zertifikat)) |
 | Login schlägt fehl | `LDAP_*` prüfen; Logs `docker compose logs app`; Testweise `AUTH_MODE=dev` |
-| Meeting hängt in „Transkription“ | `/api/health?deep=1` → WhisperLiveKit erreichbar? Jobs werden automatisch wiederholt, sonst „Erneut versuchen“ |
+| Meeting hängt in „Transkription“ | `/api/health?deep=1` → `asr` (murmur-asr) erreichbar? Jobs werden automatisch wiederholt, sonst „Erneut versuchen“ |
 | Zusammenfassung bricht ab | `LLM_CONTEXT_TOKENS` passend zum Modell/Server setzen |

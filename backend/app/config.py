@@ -47,9 +47,13 @@ class Settings(BaseSettings):
     ldap_attribute_for_display_name: str = "displayName"
     ldap_required_group: str | None = None
 
-    # --- Transcription (WhisperLiveKit) ---
-    wlk_base_url: str = "http://mai.manner.local:9020"
-    wlk_language: str = "auto"
+    # --- Transcription (murmur-asr) ---
+    asr_base_url: str = "http://mai.manner.local:9022"
+    asr_language: str = "auto"
+    # Old names, still read so existing .env files keep working; ASR_* wins from any source
+    wlk_base_url: str | None = None
+    wlk_language: str | None = None
+    asr_api_key: str | None = None
     reuse_live_transcript: bool = False
 
     # --- LLM ---
@@ -94,6 +98,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_required(self) -> "Settings":
+        if self.wlk_base_url and "asr_base_url" not in self.model_fields_set:
+            self.asr_base_url = self.wlk_base_url
+        if self.wlk_language and "asr_language" not in self.model_fields_set:
+            self.asr_language = self.wlk_language
         if len(self.session_secret) < MIN_SECRET_LENGTH:
             raise ValueError(
                 f"must be at least {MIN_SECRET_LENGTH} characters "

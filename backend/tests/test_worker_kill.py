@@ -1,6 +1,6 @@
 """Kill the real server process in the middle of a transcription; after a restart it must finish.
 
-Uses a real uvicorn subprocess (hard kill, no graceful shutdown) and the fake WLK server.
+Uses a real uvicorn subprocess (hard kill, no graceful shutdown) and the fake murmur-asr server.
 """
 
 import os
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fake_wlk import FakeWLK, run_fake_wlk
+from fake_asr import FakeASR, run_fake_asr
 
 BACKEND = Path(__file__).resolve().parents[1]
 SAMPLE = BACKEND / "tests" / "fixtures" / "sample_speech.wav"
@@ -72,13 +72,13 @@ def db_rows(db: Path, sql: str) -> list[tuple]:
 
 
 def test_kill_during_transcription_then_restart_completes(tmp_path):
-    fake = FakeWLK()
-    fake.hold.clear()  # WLK holds the session open: the job hangs mid-transcription
+    fake = FakeASR()
+    fake.hold.clear()  # the service holds the job open: it hangs mid-transcription
     db = tmp_path / "murmur.db"
     port = free_port()
     base = f"http://127.0.0.1:{port}"
 
-    with run_fake_wlk(fake) as wlk_url:
+    with run_fake_asr(fake) as asr_url:
         env = {
             **os.environ,
             "SESSION_SECRET": "kill-test-secret-kill-test-secret-1234",
@@ -86,7 +86,7 @@ def test_kill_during_transcription_then_restart_completes(tmp_path):
             "DEV_USERS": "alice:alice",
             "DATABASE_URL": f"sqlite:///{db}",
             "DATA_DIR": str(tmp_path / "data"),
-            "WLK_BASE_URL": wlk_url,
+            "ASR_BASE_URL": asr_url,
             "WORKER_ENABLED": "true",
             # Never reach the real LLM from a test: later pipeline steps fail fast instead.
             "LLM_API_BASE": "http://127.0.0.1:9/v1",
@@ -100,7 +100,9 @@ def test_kill_during_transcription_then_restart_completes(tmp_path):
                 api.put(f"/api/meetings/{mid}/parts/0/chunks/0", content=SAMPLE.read_bytes())
                 api.post(f"/api/meetings/{mid}/finish").raise_for_status()
 
-                wait_until(lambda: fake.received > 0, PIPELINE_TIMEOUT_S, "audio reaching WLK")
+                wait_until(
+                    lambda: fake.received > 0, PIPELINE_TIMEOUT_S, "audio reaching murmur-asr"
+                )
                 assert db_rows(db, "select status from job where kind='transcribe'") == [
                     ("running",)
                 ]
@@ -108,7 +110,7 @@ def test_kill_during_transcription_then_restart_completes(tmp_path):
             server.kill()  # hard kill: no shutdown hooks run
             server.wait()
 
-        fake.hold.set()  # the restarted job gets a normal WLK session
+        fake.hold.set()  # the restarted job gets a normal answer
         server = start_server(env, port)
         try:
             # Only the transcription is under test; speakers/summary come after it.
@@ -125,4 +127,4 @@ def test_kill_during_transcription_then_restart_completes(tmp_path):
 
     assert db_rows(db, "select count(*) from segment") == [(3,)]
     assert db_rows(db, "select status, attempts from job where kind='transcribe'") == [("done", 1)]
-    assert fake.sessions == 2  # the killed run and the successful rerun
+    assert fake.jobs == 2  # the killed run and the successful rerun

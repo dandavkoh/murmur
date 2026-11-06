@@ -393,21 +393,62 @@ Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Tes
 
 ## asr04 – Murmur auf murmur-asr umstellen
 
-**Status:** ⬜
+**Status:** 🟨
 **Ziel:** Murmur nutzt nur noch `murmur-asr`; alle bisherigen Funktionen bleiben erhalten.
 
-- [ ] `backend/app/asr.py` ersetzt `wlk.py` (siehe „Änderungen in Murmur“); Worker-Fortschritt: „Transkribiere … / …“, dann „Erkenne Sprecher“; `_suspicious`/Neuanforderung entfernen, „keine Sprache erkannt“ bleibt
-- [ ] `backend/app/live.py` auf `WS /v1/live` umstellen
-- [ ] Konfiguration `ASR_BASE_URL`, `ASR_LANGUAGE`, `ASR_API_KEY` mit Aliasen für `WLK_*`; `.env.example` und architecture.md §12
-- [ ] Health-Check `asr`; OpenAPI-Beschreibung angepasst; Eintrag in architecture.md §14
-- [ ] `tests/fake_wlk.py` → `tests/fake_asr.py` (Batch + Live); alle Tests umgestellt, inkl. Worker-Kill-Test und Live-Tests; `e2e/stack.py` nutzt den neuen Fake
-- [ ] architecture.md §1 (Diagramm), §5 (Transkription) und §13 neu geschrieben
-- [ ] Backend-DoD grün; `npm run e2e` grün; `scripts/smoke.sh` gegen `mai:9022` grün
+- [x] `backend/app/asr.py` ersetzt `wlk.py` (siehe „Änderungen in Murmur“); Worker-Fortschritt: „Transkribiere … / …“, dann „Erkenne Sprecher“; `_suspicious`/Neuanforderung entfernen, „keine Sprache erkannt“ bleibt
+- [x] `backend/app/live.py` auf `WS /v1/live` umstellen
+- [x] Konfiguration `ASR_BASE_URL`, `ASR_LANGUAGE`, `ASR_API_KEY` mit Aliasen für `WLK_*`; `.env.example` und architecture.md §12
+- [x] Health-Check `asr`; OpenAPI-Beschreibung angepasst; Eintrag in architecture.md §14
+- [x] `tests/fake_wlk.py` → `tests/fake_asr.py` (Batch + Live); alle Tests umgestellt, inkl. Worker-Kill-Test und Live-Tests; `e2e/stack.py` nutzt den neuen Fake
+- [x] architecture.md §1 (Diagramm), §5 (Transkription) und §13 neu geschrieben
+- [x] Backend-DoD grün; `npm run e2e` grün; `scripts/smoke.sh` gegen `mai:9022` grün
 - [ ] Live-Aufnahme am Handy gegen `mai:9022`: Vorschau mit Sprechern, finales Protokoll
 
 **Akzeptanz:** Upload und Live-Aufnahme laufen end-to-end gegen `murmur-asr`; ein Meeting mit > 4 Personen hat bei `ASR_MAX_SPEAKERS=8` mehr als 4 Sprecher-Labels; dieselben Testdateien einmal durch Murmur mit WLK und einmal mit murmur-asr hochgeladen: gespeichertes Transkript erfüllt den [Qualitätsmaßstab](#qualitätsmaßstab-mindestens-wlk) (prüft, dass beim Einbau nichts verloren geht); alle Prüfungen grün.
 
 **Notizen:**
+
+- **Start trotz integration03 🟨** – vom Nutzer am 6.11.2026 ausdrücklich freigegeben.
+- **Umsetzung:** `backend/app/asr.py` schickt den ffmpeg-Stream (alle Parts → 16 kHz mono, Opus 32 kbit/s in WebM) als httpx-Request-Body an `POST /v1/transcribe` und liest NDJSON. Fortschritt: „Transkribiere hh:mm:ss / hh:mm:ss“ (0–80 %), „Erkenne Sprecher“ (80 %), „Warte auf den Transkriptionsdienst“ (`queued`). Gelöscht: Drosselung (`MAX_FEED_SPEED`, `LEAD_S`), Rückstau-Auswertung, `_suspicious`/`SUSPECT_RERUNS`/Stall-Erkennung. „Keine Sprache erkannt“ bleibt (leeres Ergebnis → `JobError`, über die Job-Retries). `live.py`: neue URL, `update`/`done`/`error` statt `lines`/`ready_to_stop`, Bearer-Header bei `ASR_API_KEY`; Part-Logik, `degraded`, Snapshots unverändert.
+- **Aliase:** `WLK_BASE_URL`/`WLK_LANGUAGE` sind eigene Felder, die nur greifen, wenn `ASR_*` in keiner Quelle gesetzt ist. Mit `AliasChoices` hätte ein altes `WLK_BASE_URL` in der Umgebung ein neues `ASR_BASE_URL` aus `.env` überstimmt (Review-Fund, Test `test_asr_in_env_file_beats_wlk_in_environment`). Bleibt in einer bestehenden `.env` nur `WLK_BASE_URL=…:9020` stehen, spricht Murmur mit WLK und jeder Job scheitert: beim Umstellen `ASR_BASE_URL` setzen bzw. den alten Eintrag entfernen.
+- **Health:** `checks.asr` statt `checks.wlk` (§14). Prüft `GET /health` des Dienstes und meldet `ok` nur bei `ready: true` (Modelle geladen); vorher hätte ein noch ladender Dienst `ok` gemeldet, Jobs aber 503 bekommen.
+- **Tests:** `fake_asr.py` dekodiert den Body wie der echte Dienst mit ffmpeg (Dauer, 400 bei unlesbarem Audio), damit die e2e-Specs (Dauer der Aufnahme) weiter echt prüfen. `test_live.py::test_snapshot_is_replayed_to_a_new_sse_client` war ein vorbestehender Race (Snapshot wird nach dem Event im Thread geschrieben, ~1 von 5 Läufen rot): Test wartet jetzt auf den Snapshot. Backend 215 passed / 2 skipped (WeasyPrint lokal), `npm run e2e` 9/9, Frontend-DoD grün.
+- **Smoke gegen `mai:9022`:** App-Image lokal gebaut, isoliert gestartet (`AUTH_MODE=dev`, Wegwerf-Nutzer, sonst Defaults → `mai:9022` und echtes LLM): `/api/health?deep=1` → `db/asr/llm ok`; `scripts/smoke.sh` → `SMOKE OK: summary 321 chars, PDF 22501 bytes`.
+- **Qualität durch Murmur (Akzeptanz):** alle 21 Testmeetings aus asr01 einmal durch das neue Murmur (→ murmur-asr, `ASR_MAX_SPEAKERS=8` auf mai) und einmal durch ein Image des Vorgänger-Commits (→ WLK :9020) hochgeladen, gespeichertes Transkript über `GET /api/meetings/{id}/transcript` geholt, mit `score.py` bewertet (LLM abgeklemmt, nur Transkription). Pro Zelle WLK / murmur-asr:
+
+  | Datei | Sprecher (Wahrheit/WLK/asr) | Sprache WLK / asr | WER | Abdeckung | Wort→Sprecher | ts_med_s |
+  |---|---|---|---|---|---|---|
+  | de2 | 2/2/2 | – / de | 0.18 / 0.18 | 0.84 / 0.83 | 0.93 / 0.99 | 0.32 / 0.15 |
+  | de4 | 4/4/4 | – / de | 0.15 / 0.13 | 0.87 / 0.88 | 0.94 / 0.98 | 0.21 / 0.13 |
+  | de4_silence | 4/4/4 | – / de | 0.14 / 0.12 | 0.87 / 0.90 | 0.95 / 0.98 | 0.19 / 0.13 |
+  | de6 | 6/4/6 | – / de | 0.16 / 0.15 | 0.86 / 0.86 | 0.63 / 0.99 | 0.21 / 0.14 |
+  | de6_long (2 h) | 6/4/6 | – / de | 0.30 / 0.18 | 0.81 / 0.85 | 0.60 / 0.97 | 0.33 / 0.14 |
+  | de6_r2 | 6/4/6 | – / de | 0.18 / 0.15 | 0.85 / 0.86 | 0.63 / 0.99 | 0.18 / 0.14 |
+  | de8 | 8/4/8 | – / de | 0.19 / 0.16 | 0.84 / 0.85 | 0.57 / 0.96 | 0.32 / 0.25 |
+  | en2 | 2/2/2 | – / en | 0.04 / 0.03 | 0.96 / 0.98 | 0.94 / 0.98 | 0.15 / 0.13 |
+  | en4 | 4/4/4 | – / en | 0.04 / 0.04 | 0.96 / 0.97 | 0.97 / 0.98 | 0.13 / 0.11 |
+  | en4_silence | 4/4/4 | – / en | 0.06 / 0.03 | 0.95 / 0.97 | 0.96 / 0.95 | 0.14 / 0.09 |
+  | en4_silence_r2 | 4/4/4 | – / en | 0.04 / 0.03 | 0.96 / 0.97 | 0.96 / 0.95 | 0.16 / 0.09 |
+  | en6 | 6/4/5 | – / en | 0.05 / 0.06 | 0.95 / 0.94 | 0.62 / 0.83 | 0.18 / 0.13 |
+  | en8 | 8/4/6 | – / en | 0.06 / 0.05 | 0.95 / 0.95 | 0.49 / 0.79 | 0.20 / 0.12 |
+  | fr2 | 2/2/2 | – / fr | 0.16 / 0.14 | 0.87 / 0.89 | 0.93 / 0.97 | 0.25 / 0.16 |
+  | fr2_r2 | 2/2/2 | – / fr | 0.14 / 0.14 | 0.88 / 0.89 | 0.94 / 0.97 | 0.18 / 0.16 |
+  | fr4 | 4/4/4 | – / fr | 0.19 / 0.14 | 0.86 / 0.89 | 0.91 / 0.98 | 0.19 / 0.19 |
+  | fr4_silence | 4/4/4 | – / fr | 0.20 / 0.23 | 0.83 / 0.90 | 0.87 / 0.98 | 0.27 / 0.16 |
+  | fr6 | 6/4/6 | – / fr | 0.21 / 0.19 | 0.83 / 0.85 | 0.64 / 0.93 | 0.92 / 0.14 |
+  | fr8 | 8/4/7 | – / fr | 0.32 / 0.24 | 0.73 / 0.82 | 0.51 / 0.91 | 0.31 / 0.27 |
+  | fr8_r2 | 8/4/7 | – / fr | 0.24 / 0.32 | 0.80 / 0.81 | 0.50 / 0.93 | 0.41 / 0.23 |
+  | fr8_r3 | 8/4/7 | – / fr | 0.26 / 0.27 | 0.80 / 0.82 | 0.54 / 0.91 | 0.45 / 0.23 |
+  | **Mittel alle 21** | | **0/21 / 21/21 richtig** | **0.157 / 0.141** | **0.871 / 0.888** | **0.763 / 0.949** | **0.271 / 0.157** |
+  | Mittel ≤ 4 Sprecher (11) | | | 0.121 / 0.109 | 0.897 / 0.914 | 0.936 / 0.974 | 0.199 / 0.136 |
+  | Mittel > 4 Sprecher (10) | | | 0.197 / 0.176 | 0.843 / 0.860 | 0.573 / 0.921 | 0.351 / 0.179 |
+
+  - Im Mittel ist murmur-asr in jeder Kennzahl besser, auch bei ≤ 4 Sprechern. Alle 10 Meetings mit 6–8 Personen haben > 4 Sprecher-Labels (WLK: immer 4); die Anzahl stimmt in 5 von 10 (daneben en6 5/6, en8 6/8, fr8 ×3 je 7/8).
+  - **Einzelne Dateien unter WLK:** WER bei en6 (+0.01), fr4_silence (+0.03), fr8_r2 (+0.08), fr8_r3 (+0.01); Abdeckung bei de2 und en6 (−0.01). Geprüft, ob beim Einbau etwas verloren geht: dieselben Dateien direkt an mai:9022 geschickt, einmal so kodiert wie Murmur (Opus 32k), einmal verlustfrei (FLAC). Opus 32k ist nicht schlechter (de2 WER 0.128 statt 0.181, fr4_silence 0.125 statt 0.134). Die Abweichungen sind Eingabe-Empfindlichkeit von Whisper: Leicht anderes Resampling ergibt ±0.03–0.10 WER auf einzelnen Dateien, ebenso bei WLK (fr8_r2: WLK direkt 0.323, über Murmur 0.245). Kein systematischer Verlust; Opus 32k bleibt.
+  - Dauer: 21 Dateien (172 min Audio) durch Murmur in 9 min mit murmur-asr, davon 6 min für die 2-h-Datei; mit WLK ~45 min.
+- **Doku:** architecture.md §1, §5, §12, §13, §14; README (Konfiguration, Abschnitt „Transkriptionsdienst murmur-asr“, Fehlersuche), `.env.example`, backend/AGENTS.md (Struktur, Test-Fake). Bewusst für asr05 gelassen: Compose-Profil `asr` (baut noch WLK und passt nicht mehr zu Murmur, steht so im README), `docs/whisperlivekit.md`, `scripts/smoke.sh`-Kommentar, Root-AGENTS.md „Externe Dienste“, CHANGELOG.
+- **Offen:** Live-Aufnahme am Handy gegen `mai:9022` (macht der Nutzer). Erst danach ✅.
 
 ---
 

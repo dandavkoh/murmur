@@ -35,7 +35,7 @@ app/
   media.py       ffprobe/ffmpeg (Dauer, Parts zusammenfügen), nur create_subprocess_exec
   events.py      In-Process-Broadcaster für SSE
   worker.py      DB-Job-Queue, Job-Handler-Registry
-  wlk.py         WhisperLiveKit-Client (WS/HTTP) + ffmpeg
+  asr.py         murmur-asr-Client (Batch, NDJSON) + ffmpeg; live.py: Live-Vorschau (WS)
   llm.py         complete_json() – EINZIGER Weg zum LLM
   speakers.py    Sprecher-Vorschläge
   summarize.py   Chunking, Map-Reduce, Ref-Validierung
@@ -44,7 +44,7 @@ app/
   prompts/       Prompt-Dateien (*.md), versioniert
   templates/     PDF- und Mail-Templates
 migrations/      Alembic
-tests/           pytest; fake_wlk.py, Fixtures (sample_speech.wav)
+tests/           pytest; fake_asr.py, Fixtures (sample_speech.wav)
 ```
 
 Flach halten: Ein Modul pro Verantwortung, neue Pakete nur, wenn ein Modul > ~400 Zeilen wird.
@@ -80,8 +80,8 @@ Flach halten: Ein Modul pro Verantwortung, neue Pakete nur, wenn ein Modul > ~40
 - `pytest` + `httpx.AsyncClient` (ASGI-Transport). Jede Test-Session bekommt eine frische SQLite-Datei und ein temporäres `DATA_DIR`.
 - **Externe Dienste werden in Tests nie echt aufgerufen:**
   - LDAP: `ldap3` mit `MOCK_SYNC`
-  - WLK: `tests/fake_wlk.py`
+  - murmur-asr: `tests/fake_asr.py`
   - LLM: `litellm` mit `mock_response`
   - SMTP: `aiosmtpd`
-- Manuelle Checks gegen die echten Dienste (WLK, LLM, AD) werden in den Roadmap-Notizen dokumentiert.
+- Manuelle Checks gegen die echten Dienste (murmur-asr, LLM, AD) werden in den Roadmap-Notizen dokumentiert.
 - Pflicht-Testarten: Ownership-Matrix, Chunk-Protokoll, Worker-Neustart, Ref-Validierung.

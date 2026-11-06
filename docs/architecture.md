@@ -20,20 +20,20 @@ Dieses Dokument beschreibt den **Zielzustand**. Abweichungen, die sich bei der U
  │  FastAPI ── REST-API, SSE, statisches Frontend (dist/)        │
  │     ├── Auth (LDAP/AD → Session-Cookie)                       │
  │     ├── Ingest (Chunks → /data/audio)                         │
- │     ├── Live-Bridge (Chunks → WLK-WebSocket → SSE)            │
+ │     ├── Live-Bridge (Chunks → ASR-WebSocket → SSE)            │
  │     └── Worker (asyncio, DB-basierte Job-Queue)               │
  │          transcribe → speakers → summarize → email            │
  │  SQLite (/data/murmur.db)   Dateien (/data/audio/…)           │
  └───────┬──────────────────┬──────────────────┬────────────────┘
          │ WS / HTTP        │ HTTP (LiteLLM)   │ LDAP / SMTP
  ┌───────▼───────┐  ┌───────▼────────┐  ┌──────▼──────────────┐
- │ WhisperLiveKit│  │ LLM (OpenAI-   │  │ Active Directory,   │
+ │ murmur-asr    │  │ LLM (OpenAI-   │  │ Active Directory,   │
  │ (separat, GPU)│  │ kompatibel,    │  │ Mailserver          │
- │ mai:9020      │  │ mai01:8000/v1) │  │                     │
+ │ mai:9022      │  │ mai01:8000/v1) │  │                     │
  └───────────────┘  └────────────────┘  └─────────────────────┘
 ```
 
-**Grundsatz:** ein Anwendungscontainer, eine Datenbankdatei und ein Datenverzeichnis. Externe Dienste (WLK, LLM, AD, SMTP) werden nur über URLs angebunden.
+**Grundsatz:** ein Anwendungscontainer, eine Datenbankdatei und ein Datenverzeichnis. Externe Dienste (murmur-asr, LLM, AD, SMTP) werden nur über URLs angebunden.
 
 ## 2. Komponenten
 
@@ -148,27 +148,28 @@ Datei-Uploads nutzen dasselbe Protokoll mit 5-MB-Slices. Dadurch sind große Upl
 
 **Fehlerformat** für alle Routen: `{"detail": {"code": "meeting_not_found", "message": "…"}}`. `code` ist ein stabiler englischer Bezeichner für Maschinen, `message` ein deutscher Text für Menschen.
 
-## 5. Transkription (WhisperLiveKit)
+## 5. Transkription (murmur-asr)
 
-> **Geplant:** WLK wird durch den eigenen Dienst `murmur-asr` ersetzt (faster-whisper + pyannote, > 4 Sprecher möglich). Plan und Zielbild: [roadmap-asr.md](roadmap-asr.md). Bis Phase asr04 gilt der Stand unten.
+`murmur-asr` ist der eigene Erkennungsdienst (Ordner `asr/`, eigenes Image, faster-whisper + pyannote). Er läuft separat auf einem GPU-Host (bei uns `mai:9022`) und kann genau das, was Murmur braucht: Transkript mit Sprechern (bis `ASR_MAX_SPEAKERS`, z. B. 8) und Sprache, Fortschritt, Live-Vorschau. Interne API, Verfahren und Konfiguration des Dienstes: [roadmap-asr.md](roadmap-asr.md#zielbild-murmur-asr). Bis Phase asr04 lief hier WhisperLiveKit (Historie in §14).
 
-WhisperLiveKit (WLK) läuft separat auf einem GPU-Host. Der Quellcode liegt als Git-Submodul unter `external/WhisperLiveKit` und dient **nur als Referenz** (API nachlesen) sowie optional dem Selbst-Hosting per Compose-Profil `asr`. Wir ändern dort nichts.
+Murmur nutzt drei Routen (Client: `backend/app/asr.py`, Live: `backend/app/live.py`):
+- **`POST /v1/transcribe?language=…`:** Audio als Request-Body, Antwort NDJSON: `progress` (`stage` `queued`|`transcribe`|`diarize`, `done_s`, `total_s`), dann `result` (`language`, `duration_s`, `segments[]` mit `start_s`, `end_s`, `speaker` als Zahl ab 0, `text`) oder `error`.
+- **`WS /v1/live?language=…`:** WebM/Opus-Bytes eines Parts, leere Nachricht = Ende; der Dienst sendet nach jeder Änderung den vollständigen Stand (`update` mit `segments` und `buffer`), dann `done`, bei Fehlern `error` und Close 1011.
+- **`GET /health`:** für `GET /api/health?deep=1` (Prüfung `asr`; `ok` nur bei `ready: true`, also erst wenn die Modelle geladen sind).
 
-WLK bietet zwei Schnittstellen:
-- **WebSocket `/asr`:** Streaming, kontinuierliche Diarisierung, Ergebnisse als JSON-`lines` mit Sprecher und Zeit
-- **HTTP `POST /v1/audio/transcriptions`:** OpenAI-kompatibel, `response_format=diarized_json`, liefert `segments[]` mit `speaker`, `start`, `end`, `text`
+Ist `ASR_API_KEY` gesetzt, schickt Murmur ihn als `Authorization: Bearer …` mit.
 
 ### Strategie
 
 1. **Finale Transkription immer aus der gespeicherten Datei.** Die Datei auf `/data` ist die Quelle der Wahrheit. So bleiben Netzabbrüche, mehrere Parts und Uploads auf einem einzigen Pfad.
-   - ffmpeg fügt alle Parts zusammen und normalisiert sie (16 kHz, mono).
-   - Das Ergebnis wird als **WebM/Opus-Stream** (16 kHz, mono, 32 kbit/s) **über den WLK-WebSocket** eingespeist. Die Einspeisung ist **gedrosselt** auf höchstens 4× Echtzeit (plus 30 s Vorsprung) und pausiert zusätzlich, solange WLK einen hohen Rückstau meldet (WLK bricht bei ungebremstem Feed mit Close-Code 1011 ab, s. §14). Leere oder abgeschnittene WLK-Antworten werden bis zu zweimal sofort neu angefordert.
-   - Vorteile: konstanter Speicherbedarf, Fortschrittsanzeige, **durchgängige Sprecher-Labels über Stunden** (beim Zerstückeln in Batch-Requests würde „A“ in jedem Stück jemand anderes sein).
-2. **Live-Vorschau** (nur `source=live`): Eingehende Chunks werden parallel an eine WLK-WebSocket-Session weitergereicht. Die Ergebnisse gehen per SSE an den Client, und ein Snapshot wird in `meeting.live_snapshot` gespeichert. Die Vorschau ist „nice to have“: Fällt sie aus, ändert das nichts am Endergebnis.
-3. **Optimierung (später, `REUSE_LIVE_TRANSCRIPT=true`):** Lief die Aufnahme lückenlos in **einem** Part und brach die WLK-Session nie ab, wird das Live-Ergebnis direkt final übernommen. Das spart die zweite GPU-Runde.
-4. **Spike (`backend05`, Ergebnis in §14):** Der WS-Weg ist gedrosselt gleich gut wie der HTTP-Batch-Endpunkt (Wortabdeckung, Sprecher) und liefert zusätzlich Fortschritt. Der Batch-Endpunkt bleibt dokumentierter Fallback.
+   - ffmpeg fügt alle Parts zusammen und normalisiert sie (16 kHz, mono, WebM/Opus 32 kbit/s); der Stream geht direkt als Body an `POST /v1/transcribe` (konstanter Speicherbedarf, keine Temp-Datei in Murmur).
+   - Der Dienst rechnet die ganze Datei am Stück, daher sind die **Sprecher-Labels über Stunden durchgängig**. Keine Drosselung und kein Rückstau-Management mehr; bricht Murmur die Verbindung ab, bricht der Dienst den Job ab.
+   - Fortschritt: „Transkribiere 00:12:30 / 02:40:00“ (bis 80 %), dann „Erkenne Sprecher“; wartet der Dienst auf die GPU, „Warte auf den Transkriptionsdienst“.
+   - Fehler des Dienstes (Status ≠ 200, `error`-Zeile, Abbruch, ffmpeg-Fehler) laufen über die normalen Job-Retries (`JOB_MAX_ATTEMPTS`). Ein Ergebnis ohne Text beendet den Job mit „Im Audio wurde keine Sprache erkannt.“ (nach den Retries).
+2. **Live-Vorschau** (nur `source=live`): Eingehende Chunks werden parallel an eine `WS /v1/live`-Session pro Audio-Part weitergereicht. Die Ergebnisse gehen per SSE an den Client, und ein Snapshot wird in `meeting.live_snapshot` gespeichert. Die Vorschau ist „nice to have“: Fällt sie aus, ist sie `degraded`; am Endergebnis ändert das nichts. Die Live-Sprecher sind eine Vorschau, das finale Transkript darf andere Labels haben.
+3. **Optimierung (später, `REUSE_LIVE_TRANSCRIPT=true`):** Lief die Aufnahme lückenlos in **einem** Part und brach die Live-Session nie ab, wird das Live-Ergebnis direkt final übernommen. Das spart die zweite GPU-Runde. Nicht umgesetzt.
 
-Sprecher-Labels werden auf `A`, `B`, `C` … normalisiert, unabhängig davon, was WLK liefert.
+Sprecher-Labels werden auf `A`, `B`, `C` … normalisiert (Reihenfolge des ersten Auftretens), nach `Z` weiter mit `S27`, `S28` …
 
 ## 6. Zusammenfassung (LLM)
 
@@ -353,8 +354,9 @@ Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend0
 | `LDAP_ATTRIBUTE_FOR_MAIL` | `mail` | |
 | `LDAP_ATTRIBUTE_FOR_DISPLAY_NAME` | `displayName` | |
 | `LDAP_REQUIRED_GROUP` | – | Optional: DN einer Gruppe, die Zugriff erhält |
-| `WLK_BASE_URL` | `http://mai.manner.local:9020` | HTTP-Basis; WS-URL wird abgeleitet |
-| `WLK_LANGUAGE` | `auto` | Sofern von WLK pro Request unterstützt (Spike) |
+| `ASR_BASE_URL` | `http://mai.manner.local:9022` | HTTP-Basis von murmur-asr; die Live-WS-URL wird abgeleitet. Alter Name `WLK_BASE_URL` wird weiter gelesen |
+| `ASR_LANGUAGE` | `auto` | `auto` (Erkennung pro Meeting) oder fester Whisper-Sprachcode (`de`, `en`, `fr`, …). Alter Name `WLK_LANGUAGE` wird weiter gelesen |
+| `ASR_API_KEY` | – | Optional: Bearer-Key, falls murmur-asr mit `ASR_API_KEY` läuft |
 | `REUSE_LIVE_TRANSCRIPT` | `false` | s. §5 |
 | `LLM_MODEL` | `openai/nvidia/Qwen3.8-27B-NVFP4` | LiteLLM-Modellstring |
 | `LLM_API_BASE` | `http://mai01.manner.local:8000/v1` | |
@@ -389,19 +391,21 @@ murmur/
 ├─ Dockerfile  compose.yaml  compose.dev.yaml  Caddyfile
 ├─ .vscode/                 # extensions, launch, tasks, settings
 ├─ docs/                    # vision, architecture, roadmaps
-├─ external/WhisperLiveKit/ # Git-Submodul (nur Referenz / optionales Self-Hosting)
+├─ asr/                    # murmur-asr: eigener Transkriptionsdienst (eigenes Image, GPU-Host)
+├─ external/WhisperLiveKit/ # Git-Submodul, nur noch bis asr05 (wird entfernt)
+├─ e2e/                     # Playwright gegen Vite + Backend mit fake_asr
 ├─ backend/
 │  ├─ AGENTS.md  pyproject.toml  uv.lock  alembic.ini
 │  ├─ app/
 │  │  ├─ main.py  config.py  db.py  models.py  deps.py
 │  │  ├─ auth.py  storage.py  events.py  worker.py
-│  │  ├─ wlk.py  llm.py  summarize.py  speakers.py
+│  │  ├─ asr.py  live.py  llm.py  summarize.py  speakers.py
 │  │  ├─ pdf.py  mail.py  retention.py
 │  │  ├─ routes/            # auth.py, meetings.py, me.py, directory.py, system.py
 │  │  ├─ prompts/           # *.md
 │  │  └─ templates/         # summary.html, summary.css, mail.html
 │  ├─ migrations/
-│  └─ tests/                # inkl. fake_wlk.py, Audio-Fixtures
+│  └─ tests/                # inkl. fake_asr.py, Audio-Fixtures
 └─ frontend/
    ├─ AGENTS.md  package.json  vite.config.ts  biome.json  index.html
    ├─ public/               # Icons, Manifest-Assets
@@ -444,3 +448,4 @@ murmur/
 | 2026-11-06 | **Geplant:** eigener Dienst `murmur-asr` (faster-whisper + pyannote, eigenes Image) ersetzt WLK; finale Transkription als Batch-HTTP (NDJSON-Fortschritt) statt gedrosseltem WS; Live-Vorschau per eigenem WS mit Online-Sprecher-Clustering; `ASR_MAX_SPEAKERS` (Default 4). Umsetzung erst nach Spike asr01 | Sortformer hat fest 4 Sprecher; diart in WLK defekt (Test: 2 statt 8 Sprecher, ~35 % Text, globale Instanz für alle Sessions); WLK-Image 23 GB (NeMo). Plan: [roadmap-asr.md](roadmap-asr.md) |
 | 2026-11-06 | **asr01: weiter mit murmur-asr** (vom Nutzer bestätigt). Pipeline: faster-whisper 1.2.1 `medium` (`condition_on_previous_text=False`, Silero-VAD-Default, robuste Spracherkennung) + pyannote.audio 4.0.7 `speaker-diarization-community-1` (CC-BY-4.0, gated). Image auf `python:3.12-slim` + ffmpeg, CUDA-Bibliotheken aus den torch-Wheels (Spike-Image 13 GB statt 23,3 GB auf der Platte) | Messung auf generierten de/en/fr-Meetings mit 2–8 Sprechern, gleiche Dateien wie WLK ([roadmap-asr.md](roadmap-asr.md#asr01--spike-qualität-ressourcen-bibliotheksstand)): Wort→Sprecher bei ≤ 4 Sprechern 0,97–0,99 statt 0,90–0,96, bei 6–8 Sprechern 0,81–0,99 statt 0,50–0,71 (≥ 5 Sprecher getrennt); Abdeckung und WER in 14 bzw. 15 von 16 Dateien ≥ WLK, Ausreißer innerhalb der Lauf-zu-Lauf-Streuung beider Seiten; Sprache de/en/fr immer richtig, WLK liefert über `/asr` gar keine; 2 h in 4,6 min statt 32 min. Bekannte Grenzen: zwei extrem ähnliche Stimmen (Fixture `tts_meeting.ogg`) trennt pyannote nicht, Sortformer schon; GPU im Parallelbetrieb mit WLK eng (Spitze 9,7 von 10 GB); synthetische Stimmen, Alltagsqualität erst nach der direkten Umstellung in asr05 |
 | 2026-11-06 | **Kein Parallelbetrieb WLK/murmur-asr:** asr05 stellt Murmur direkt um; WLK wird gestoppt und erst nach Nutzerfreigabe gelöscht, bis dahin Rückweg (altes Murmur-Image + WLK-Container) | Entscheidung des Nutzers. Folge: Echte Aufnahmen werden nicht mehr gegen WLK verglichen, der Qualitätsnachweis gegenüber WLK beruht auf den generierten Testdaten (asr01–asr04); echte Meetings werden nach der Umstellung stichprobenartig geprüft |
+| 2026-11-06 | **asr04: Murmur nutzt murmur-asr statt WLK.** Finale Transkription per `POST /v1/transcribe` (ffmpeg-Stream als Body, NDJSON-Fortschritt), Live-Vorschau per `WS /v1/live`; Drosselung, Rückstau-Logik und die Neuanforderung „verdächtiger“ Transkripte entfallen, Fehler laufen über die Job-Retries. Konfiguration `ASR_BASE_URL`/`ASR_LANGUAGE`/`ASR_API_KEY` (`WLK_BASE_URL`/`WLK_LANGUAGE` bleiben als Aliase lesbar). **Breaking im öffentlichen Antwortfeld:** `GET /api/health?deep=1` meldet die Prüfung als `checks.asr` statt `checks.wlk` | Der Dienst rechnet die Datei am Stück (durchgängige Sprecher, kein Überlastrisiko wie beim WLK-WS), daher ist die WLK-Schutzlogik überflüssig. Der Feldname folgt dem Dienst; Clients, die `checks.wlk` lesen, müssen auf `checks.asr` umstellen (Statuscode 200/503 unverändert) |

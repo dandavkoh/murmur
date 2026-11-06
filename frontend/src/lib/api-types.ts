@@ -438,7 +438,7 @@ export interface paths {
         };
         /**
          * Liveness check
-         * @description Always `ok` while the process runs. With `deep=1` also checks the database, WhisperLiveKit and the LLM server (3 s timeout each); answers 503 `degraded` if one fails.
+         * @description Always `ok` while the process runs. With `deep=1` also checks the database, murmur-asr and the LLM server (3 s timeout each); answers 503 `degraded` if one fails.
          */
         get: operations["health_api_health_get"];
         put?: never;
@@ -510,7 +510,7 @@ export interface components {
             status: "ok" | "degraded";
             /**
              * Checks
-             * @description Only with `?deep=1`: `db`, `wlk`, `llm`
+             * @description Only with `?deep=1`: `db`, `asr`, `llm`
              */
             checks?: {
                 [key: string]: "ok" | "error";

@@ -1,4 +1,4 @@
-"""E2E backend: fake WhisperLiveKit + real backend (AUTH_MODE=dev) with a scripted LLM.
+"""E2E backend: fake murmur-asr + real backend (AUTH_MODE=dev) with a scripted LLM.
 
 Started by start-backend.js, in the app image (Docker) or locally from backend/ with uv; the
 working directory is the backend root either way. Every start gets a
@@ -13,15 +13,15 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, os.getcwd())  # the backend root: `app` and `tests.fake_wlk`
+sys.path.insert(0, os.getcwd())  # the backend root: `app` and `tests.fake_asr`
 
-from tests.fake_wlk import FakeWLK, run_fake_wlk  # noqa: E402
+from tests.fake_asr import FakeASR, run_fake_asr  # noqa: E402
 
 HOST = os.environ.get("E2E_API_HOST", "127.0.0.1")
 PORT = int(os.environ.get("E2E_API_PORT", "8765"))
 
 # One reply serves every LLM step: the speaker step reads `speakers`, the summary step the rest
-# (extra fields are ignored). Refs point at the fake WLK's segments S0000..S0002.
+# (extra fields are ignored). Refs point at the fake murmur-asr's segments S0000..S0002.
 LLM_REPLY = {
     "speakers": [],
     "title": "E2E weekly sync",
@@ -36,14 +36,14 @@ LLM_REPLY = {
 
 def main() -> None:
     tmp = Path(tempfile.mkdtemp(prefix="murmur-e2e-"))
-    with run_fake_wlk(FakeWLK()) as wlk_url:
+    with run_fake_asr(FakeASR()) as asr_url:
         os.environ.update(
             SESSION_SECRET=secrets.token_urlsafe(48),
             AUTH_MODE="dev",
             DEV_USERS="alice:alice,bob:bob",
             DATA_DIR=str(tmp / "data"),
             DATABASE_URL=f"sqlite:///{tmp / 'murmur.db'}",
-            WLK_BASE_URL=wlk_url,
+            ASR_BASE_URL=asr_url,
             LLM_EXTRA_PARAMS=json.dumps({"mock_response": json.dumps(LLM_REPLY)}),
             AUDIO_RETENTION_DAYS="0",
             LOG_LEVEL="WARNING",

@@ -1,0 +1,12 @@
+# Throwaway spike (asr01): docker compose -p murmur-asr-spike run --rm spike python spike/run.py ...
+services:
+  spike:
+    build: .
+    image: murmur-asr-spike:asr01
+    gpus: all
+    env_file: /root/code/WhisperLiveKit/.env.diart   # HF_TOKEN only, read-only reuse
+    volumes:
+      - models:/models
+      - ../:/work
+volumes:
+  models:

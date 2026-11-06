@@ -12,7 +12,7 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 - asr01 bis asr03 ändern Murmur nicht und dürfen parallel zu integration03 laufen.
 - asr04 und asr05 ändern Murmur. Sie starten erst, wenn integration03 ✅ ist oder der Nutzer es ausdrücklich freigibt.
 - **`compose.mai.yml` und der WLK-Container auf `mai` (Port 9020) werden bis zur Löschfreigabe in asr05 nicht angefasst.** Der neue Dienst läuft auf `mai` als eigenes Compose-Projekt auf Port **9022**.
-- **Endziel: WLK wird vollständig gelöscht**, im Repo (Submodul, Doku, Code, Tests) und auf `mai` (Container, Images, Volumes, `/root/code/WhisperLiveKit` inkl. der diart-Testreste). WLK bleibt nur bis zum Ende des Parallelbetriebs in asr05 als Rückfallebene stehen; gelöscht wird nach Freigabe durch den Nutzer.
+- **Endziel: WLK wird vollständig gelöscht**, im Repo (Submodul, Doku, Code, Tests) und auf `mai` (Container, Images, Volumes, `/root/code/WhisperLiveKit` inkl. der diart-Testreste). **Kein Parallelbetrieb:** In asr05 wird Murmur direkt umgestellt. WLK wird dabei gestoppt, aber erst nach Freigabe durch den Nutzer gelöscht; bis dahin bleibt es als Rückweg liegen.
 
 ---
 
@@ -25,7 +25,7 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## Qualitätsmaßstab: mindestens WLK
 
-WLK ist die Messlatte, in **jeder** Phase und auf **denselben** Dateien gemessen (`asr/testdata/score.py`, ab asr05 echte Meetings). murmur-asr darf in keiner Kennzahl schlechter sein; besser bei > 4 Sprechern ist das Ziel.
+WLK ist die Messlatte, in **jeder** Phase und auf **denselben** Dateien gemessen (`asr/testdata/score.py` auf den generierten Testdaten aus asr01; echte Aufnahmen gibt es erst nach der direkten Umstellung in asr05, dann ohne WLK-Vergleich). murmur-asr darf in keiner Kennzahl schlechter sein; besser bei > 4 Sprechern ist das Ziel.
 
 | Kennzahl | Hürde gegenüber WLK |
 |---|---|
@@ -65,7 +65,7 @@ asr/
   pyproject.toml  uv; faster-whisper, pyannote.audio, fastapi, uvicorn
 ```
 
-**Bausteine:** faster-whisper (Whisper über CTranslate2, GPU) · pyannote.audio (Pipeline `speaker-diarization-3.1` oder Nachfolger, Entscheidung in asr01) · ffmpeg zum Dekodieren · Silero-VAD aus faster-whisper für Live. **Kein NeMo, kein Sortformer.**
+**Bausteine:** faster-whisper (Whisper über CTranslate2, GPU) · pyannote.audio 4.x (Pipeline `speaker-diarization-community-1`, entschieden in asr01) · ffmpeg zum Dekodieren · Silero-VAD aus faster-whisper für Live. **Kein NeMo, kein Sortformer.**
 
 ### API (intern zwischen Murmur und murmur-asr)
 
@@ -109,12 +109,29 @@ Nicht Teil der öffentlichen Murmur-API. Ist `ASR_API_KEY` gesetzt, verlangt jed
 | `ASR_MODEL` | `medium` | faster-whisper-Modell (`large-v3`, `large-v3-turbo` bei genug GPU-Speicher) |
 | `ASR_DEVICE` / `ASR_COMPUTE_TYPE` | `cuda` / `float16` | `cpu` / `int8` für Tests ohne GPU |
 | `ASR_MAX_SPEAKERS` | `4` | Obergrenze für Batch und Live; `8` aktiviert die Erkennung von bis zu 8 Personen, `0` = automatisch |
-| `ASR_DIARIZATION_MODEL` | Ergebnis asr01 | pyannote-Pipeline |
+| `ASR_DIARIZATION_MODEL` | `pyannote/speaker-diarization-community-1` | pyannote-Pipeline (asr01, pyannote.audio 4.x) |
 | `ASR_API_KEY` | – | Optional: Bearer-Key, den Murmur mitschickt |
 | `HF_TOKEN` | – | Nur für den ersten Download der gated pyannote-Modelle; danach `HF_HUB_OFFLINE=1` möglich |
 | `LOG_LEVEL` | `INFO` | Nie Transkriptinhalte auf INFO loggen |
 
 Modelle liegen in einem Volume (`/models`), nicht im Image.
+
+### Hugging Face: was freigeschaltet werden muss
+
+Die pyannote-Modelle sind „gated“: frei nutzbar, aber erst nach Zustimmung zu den Bedingungen auf Hugging Face (HF). Das muss ein Mensch mit seinem HF-Account einmalig im Browser tun; ein Agent darf das nicht.
+
+1. HF-Account anlegen bzw. einloggen (bei uns: `ddk-m`).
+2. Mit diesem Account auf jeder Modellseite die Bedingungen akzeptieren („Agree and access repository“):
+   - [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) – **Pflicht** (Batch-Diarisierung, Lizenz CC-BY-4.0). Freigeschaltet am 6.11.2026.
+   - [pyannote/wespeaker-voxceleb-resnet34-LM](https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM) – Embedding-Modell für die Live-Sprecher (asr03). War bereits freigeschaltet.
+   - [pyannote/segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) – nur nötig, falls je auf `speaker-diarization-3.1` zurückgegangen wird. War bereits freigeschaltet.
+3. Unter [hf.co/settings/tokens](https://huggingface.co/settings/tokens) einen Token vom Typ **Read** erzeugen (bei Fine-grained: „Read access to contents of all public gated repos you can access“).
+4. Token als `HF_TOKEN` in `asr/.env` auf dem GPU-Host eintragen (nie ins Repo, nie loggen). Heute liegt er auf `mai` in `/root/code/WhisperLiveKit/.env.diart`; vor dem Löschen von WLK (asr05) nach `asr/.env` übernehmen.
+5. Erster Start lädt die Modelle ins Volume `/models`. Danach kann `HF_HUB_OFFLINE=1` gesetzt und der Token entfernt werden.
+
+Prüfen, ob der Token Zugriff hat: `GatedRepoError … not in the authorized list` beim ersten Start heißt: Schritt 2 fehlt für dieses Modell bzw. den Account des Tokens.
+
+Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Testdaten) sind nicht gated.
 
 ### Änderungen in Murmur (asr04)
 
@@ -129,28 +146,106 @@ Modelle liegen in einem Volume (`/models`), nicht im Image.
 
 ## asr01 – Spike: Qualität, Ressourcen, Bibliotheksstand
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** Belegen, dass faster-whisper + pyannote offline mindestens so gut ist wie WLK/Sortformer und mehr als 4 Sprecher trennt, bevor Code für den Dienst entsteht. **Entscheidungspunkt:** Ergebnis schlechter → Abbruch, WLK bleibt.
 
-- [ ] Wegwerf-Skript unter `asr/spike/` (wird in asr02 komplett gelöscht; `asr/testdata/` bleibt), ausgeführt in einem Container auf `mai`: faster-whisper `medium` + pyannote, Ausgabe im Segmentformat oben
-- [ ] pyannote-Version und Pipeline festlegen (`speaker-diarization-3.1` vs. aktueller Nachfolger): Lizenz, gated/Token, Abhängigkeiten (Torch-Version, Python-Version), Sicherheitshinweise
-- [ ] **Testdaten (es gibt keine echten Meeting-Aufnahmen; alles wird erzeugt, der Agent besorgt es selbst):**
+- [x] Wegwerf-Skript unter `asr/spike/` (wird in asr02 komplett gelöscht; `asr/testdata/` bleibt), ausgeführt in einem Container auf `mai`: faster-whisper `medium` + pyannote, Ausgabe im Segmentformat oben
+- [x] pyannote-Version und Pipeline festlegen (`speaker-diarization-3.1` vs. aktueller Nachfolger): Lizenz, gated/Token, Abhängigkeiten (Torch-Version, Python-Version), Sicherheitshinweise
+- [x] **Testdaten (es gibt keine echten Meeting-Aufnahmen; alles wird erzeugt, der Agent besorgt es selbst):**
   - Generator `asr/testdata/make_meeting.py`: Dialog-Skript (Sprache, Sprecher, Text) → Audio + Wahrheitsdatei (`truth.json`: Sprecher, Start, Ende, Text je Beitrag). Stimmen per **lokalem Open-Source-TTS** (z. B. Piper mit frei verfügbaren Stimmen für de/en/fr, Mehrsprecher-Modelle für viele unterscheidbare Stimmen; Stimmen werden auf `mai` oder lokal geladen, kein Cloud-TTS). Ersetzt `asr/spike/tts8.ps1` (nur 3 deutsche Windows-Stimmen, tonhöhenverschoben).
   - Realismus: Raumhall und Hintergrundrauschen (ffmpeg), unterschiedliche Lautstärken, kurze Überlappungen und Zwischenrufe („ja“, „genau“), Pausen, ein Sprecher kommt nach langer Pause wieder.
   - Szenarien: 2, 4, 6 und 8 Sprecher je auf **Deutsch, Englisch, Französisch**; je eine Datei mit 20 s Stille/Rauschen vor dem ersten Wort; eine **lange Datei (1–3 h)** aus wiederholten, gemischten Beiträgen mit wiederkehrenden Sprechern
-  - echte Stimmen, so weit vorhanden: `backend/tests/fixtures/tts_meeting.ogg` (2 Sprecher, de) und `sample_speech.wav` aus dem Download-Ordner des Nutzers (29,5 s, englischer Dialog, 2 Sprecher; nicht ins Repo, Lizenz ungeklärt)
+  - echte Stimmen, so weit vorhanden: `backend/tests/fixtures/tts_meeting.ogg` (2 Sprecher, **englisch**, nicht deutsch wie zuerst angenommen) und `sample_speech.wav` aus dem Download-Ordner des Nutzers (29,5 s, englischer Dialog, 2 Sprecher; nicht ins Repo, Lizenz ungeklärt)
   - Audio wird nicht committet (gitignored), nur Generator und Dialog-Skripte
-- [ ] Auswertung automatisch gegen `truth.json` (kein Abhören nötig): erkannte Sprecheranzahl, Anteil der Wörter beim richtigen Sprecher (beste Zuordnung Label ↔ Sprecher), Wortfehlerrate, Textabdeckung, Abweichung der Zeitstempel, erkannte Sprache – also alle Kennzahlen des Qualitätsmaßstabs. Skript `asr/testdata/score.py`, wird in asr02–asr04 weiterverwendet
-- [ ] Spracherkennung: `auto` liefert bei allen Dateien die richtige Sprache und keinen übersetzten Text, auch mit stillem Anfang; Vergleich mit WLK auf denselben Dateien; Modellgröße `medium` vs. `large-v3-turbo` für Englisch/Französisch
-- [ ] Vergleich gegen WLK/Sortformer (Port 9020, nur lesend benutzen) mit demselben Score: Sprecher, Wortzuordnung, Textmenge, Laufzeit, GPU-Spitze (`nvidia-smi`, neben den anderen Diensten auf `mai`), RAM
-- [ ] `max_speakers` 4 vs. 8 vs. automatisch auf denselben Dateien
-- [ ] Live-Machbarkeit: VAD-Äußerungen aus einer Datei, Embedding + Online-Clustering, Latenz pro Äußerung, Trefferquote der Live-Labels
-- [ ] Image-Größe des Spike-Containers notieren
+- [x] Auswertung automatisch gegen `truth.json` (kein Abhören nötig): erkannte Sprecheranzahl, Anteil der Wörter beim richtigen Sprecher (beste Zuordnung Label ↔ Sprecher), Wortfehlerrate, Textabdeckung, Abweichung der Zeitstempel, erkannte Sprache – also alle Kennzahlen des Qualitätsmaßstabs. Skript `asr/testdata/score.py`, wird in asr02–asr04 weiterverwendet
+- [x] Spracherkennung: `auto` liefert bei allen Dateien die richtige Sprache und keinen übersetzten Text, auch mit stillem Anfang; Vergleich mit WLK auf denselben Dateien; Modellgröße `medium` vs. `large-v3-turbo` für Englisch/Französisch
+- [x] Vergleich gegen WLK/Sortformer (Port 9020, nur lesend benutzen) mit demselben Score: Sprecher, Wortzuordnung, Textmenge, Laufzeit, GPU-Spitze (`nvidia-smi`, neben den anderen Diensten auf `mai`), RAM
+- [x] `max_speakers` 4 vs. 8 vs. automatisch auf denselben Dateien
+- [x] Live-Machbarkeit: VAD-Äußerungen aus einer Datei, Embedding + Online-Clustering, Latenz pro Äußerung, Trefferquote der Live-Labels
+- [x] Image-Größe des Spike-Containers notieren
 
 **Akzeptanz:** Tabelle „murmur-asr vs. WLK“ in „Notizen“; alle Hürden aus dem [Qualitätsmaßstab](#qualitätsmaßstab-mindestens-wlk) erfüllt. In den 6- und 8-Sprecher-Szenarien werden ≥ 5 Sprecher getrennt. Deutsch, Englisch und Französisch werden mit `auto` richtig erkannt, auch mit stillem Anfang. GPU-Spitze passt neben die übrigen Dienste auf `mai`. Entscheidung (weiter/abbrechen) mit Begründung in architecture.md §14.
 
 **Notizen:**
-- Ausgangslage 6.11.2026: synthetische 8-Sprecher-Datei (3 Windows-OneCore-Stimmen Hedda/Katja/Stefan, per ffmpeg `asetrate` tonhöhenverschoben, 21 Redebeiträge, 2,5 min). Sortformer: 4 Labels. diart in WLK: unbrauchbar. GPU auf `mai`: RTX 3080 mit 10 GB, ~4,5 GB belegt (WLK + anderer Dienst). **Grenze synthetischer Daten:** TTS-Stimmen sind sauberer und gleichmäßiger als echte Menschen in einem Raum. Der Spike beweist Funktion und Größenordnung, nicht die Qualität im Alltag; die prüft erst der Parallelbetrieb in asr05 mit echten Meetings, bevor WLK gelöscht wird. Ein HF-Token liegt auf `mai` in `/root/code/WhisperLiveKit/.env.diart` (vom diart-Test, kann wiederverwendet werden).
+- Ausgangslage 6.11.2026: synthetische 8-Sprecher-Datei (3 Windows-OneCore-Stimmen Hedda/Katja/Stefan, per ffmpeg `asetrate` tonhöhenverschoben, 21 Redebeiträge, 2,5 min). Sortformer: 4 Labels. diart in WLK: unbrauchbar. GPU auf `mai`: RTX 3080 mit 10 GB, ~4,5 GB belegt (WLK + anderer Dienst). **Grenze synthetischer Daten:** TTS-Stimmen sind sauberer und gleichmäßiger als echte Menschen in einem Raum. Der Spike beweist Funktion und Größenordnung, nicht die Qualität im Alltag; die zeigt sich erst mit echten Meetings nach der direkten Umstellung in asr05 (Plan geändert am 6.11.2026: kein Parallelbetrieb). Ein HF-Token liegt auf `mai` in `/root/code/WhisperLiveKit/.env.diart` (vom diart-Test, kann wiederverwendet werden).
+
+**Ergebnis 6.11.2026 – Entscheidung: weiter** (vom Nutzer bestätigt):
+
+*Bibliotheken und Pipeline:*
+- **pyannote.audio 4.0.7** (Juni 2026) mit **`pyannote/speaker-diarization-community-1`**:
+  - Lizenz CC-BY-4.0, gated (Freischaltung siehe [Hugging Face](#hugging-face-was-freigeschaltet-werden-muss)).
+  - Laut Modellkarte auf den meisten Benchmarks besser als `3.1` (z. B. AMI 18,8 → 17,0 % DER).
+  - Python ≥ 3.10, torch/torchaudio ≥ 2.8, torchcodec ≥ 0.7. Der Spike übergibt das Audio als Waveform; torchcodec dekodiert also nichts.
+  - `3.1` ist für pyannote 3.x gebaut und für unseren Token nicht freigeschaltet. `precision-2` ist ein kommerzieller Cloud-Dienst und scheidet aus (on-prem).
+  - Sicherheit: Die Checkpoints werden per torch (Pickle) geladen. Deshalb nur aus den `pyannote/*`-Repos laden, in asr02 die Revision pinnen und nach dem ersten Download `HF_HUB_OFFLINE=1` setzen.
+- **faster-whisper 1.2.1**:
+  - ctranslate2 4.x braucht cuBLAS 12 und cuDNN 9. Beide liefern die torch-Wheels (cu128) schon mit, es braucht nur `LD_LIBRARY_PATH`. Damit genügt `python:3.12-slim` + ffmpeg, kein NVIDIA-Basis-Image.
+  - Host: Treiber 580 / CUDA 13, passt.
+- **Spike-Image `murmur-asr-spike:asr01`: 13 GB auf der Platte, 4,5 GB komprimiert** (WLK mit Sortformer: 23,3 bzw. 8,4 GB). Fast alles davon sind die CUDA-Bibliotheken der torch-Wheels; die Modelle liegen im Volume (3,7 GB).
+
+*Testdaten:*
+- Stimmen von Piper 1.3.0: `de_DE-thorsten` + `de_DE-mls`, `en_US-libritts_r`, `fr_FR-siwis`/`-mls`/`-upmc`.
+- **Beliebige Sprecher-IDs der Mehrsprecher-Modelle klingen oft gleich:** Der erste 2-Sprecher-Versuch wurde als 1 Sprecher erkannt. Deshalb wählt `asr/spike/voices.py` die 8 Stimmen je Sprache nach Embedding-Abstand aus (maximale Kosinus-Ähnlichkeit 0,35–0,39).
+- Kleinere Abweichungen von `voices.json`: `fr_FR-tom` hat 44,1 kHz (nicht verwendet), `libritts_r` hat 904 statt 2306 Sprecher.
+- 15 Dateien à 2–3 min, eine 2-h-Datei (`de6_long`, 1504 Beiträge, ein Sprecher fehlt in der mittleren Hälfte).
+
+*murmur-asr vs. WLK:*
+- `asr` = faster-whisper `medium` + community-1. `asr4`/`asr8` = `max_speakers` 4/8; `auto` ergab in allen Dateien dasselbe wie 8.
+- WLK = Murmurs eigener Client `app/wlk.py` gegen `mai:9020`.
+- Abdeckung = Anteil der Wahrheits-Wörter, die im Transkript vorkommen. Sprung = Abstand eines Segmentanfangs zum nächsten echten Beitragsanfang.
+- Ø = Mittel aus mehreren WLK-Läufen derselben Datei.
+
+| Datei (Sprecher) | Sprecher WLK / asr4 / asr8 | Abdeckung WLK / asr | WER WLK / asr | Wort→Sprecher WLK / asr4 / asr8 | Sprung ins Audio Median (p90) WLK / asr | Laufzeit WLK / asr |
+|---|---|---|---|---|---|---|
+| de2 (2) | 3 / 2 / 2 | 0.829 / 0.824 | 0.201 / 0.181 | 0.91 / 0.99 / 0.99 | 0.36 (1.11) / 0.12 (0.56) s | 47 / 7 s |
+| de4 (4) | 4 / 4 / 4 | 0.873 / 0.882 | 0.142 / 0.120 | 0.95 / 0.99 / 0.99 | 0.19 (0.55) / 0.12 (0.76) s | 48 / 7 s |
+| de4_silence (4) | 4 / 4 / 4 | 0.860 / 0.890 | 0.142 / 0.115 | 0.94 / 0.99 / 0.99 | 0.22 (0.52) / 0.11 (0.75) s | 54 / 7 s |
+| de6 (6) | 4 / 4 / 6 | 0.822 (Ø 2) / 0.847 | 0.191 (Ø 2) / 0.161 | 0.66 / 0.81 / 0.99 | 0.21 (3.8) / 0.15 (0.59) s | 52 / 7 s |
+| de8 (8) | 4 / 4 / 8 | 0.831 / 0.864 | 0.181 / 0.149 | 0.57 / 0.57 / 0.97 | 0.44 (1.67) / 0.24 (0.83) s | 48 / 11 s |
+| en2 (2) | 2 / 2 / 2 | 0.961 / 0.974 | 0.042 / 0.028 | 0.96 / 0.98 / 0.98 | 0.12 (0.24) / 0.13 (0.37) s | 33 / 5 s |
+| en4 (4) | 4 / 4 / 4 | 0.949 / 0.958 | 0.051 / 0.044 | 0.95 / 0.98 / 0.98 | 0.15 (0.33) / 0.14 (0.32) s | 33 / 5 s |
+| en4_silence (4) | 4 / 4 / 4 | 0.968 (Ø 2) / 0.972 | 0.035 (Ø 2) / 0.030 | 0.95 / 0.98 / 0.98 | 0.15 (0.31) / 0.09 (0.31) s | 39 / 5 s |
+| en6 (6) | 4 / 4 / 5 | 0.965 / 0.967 | 0.044 / 0.033 | 0.71 / 0.79 / 0.81 | 0.19 (1.32) / 0.1 (0.33) s | 32 / 5 s |
+| en8 (8) | 4 / 4 / 7 | 0.961 / 0.952 | 0.041 / 0.051 | 0.50 / 0.63 / 0.86 | 0.26 (1.82) / 0.12 (0.57) s | 33 / 5 s |
+| fr2 (2) | 2 / 2 / 2 | 0.879 (Ø 2) / 0.885 | 0.162 (Ø 2) / 0.142 | 0.95 / 0.97 / 0.97 | 0.17 (0.99) / 0.18 (0.92) s | 58 / 7 s |
+| fr4 (4) | 4 / 4 / 4 | 0.855 / 0.884 | 0.175 / 0.138 | 0.90 / 0.97 / 0.97 | 0.24 (0.98) / 0.15 (0.66) s | 52 / 7 s |
+| fr4_silence (4) | 4 / 4 / 4 | 0.838 / 0.886 | 0.191 / 0.127 | 0.93 / 0.97 / 0.97 | 0.21 (1.66) / 0.16 (0.62) s | 91 / 12 s |
+| fr6 (6) | 4 / 4 / 6 | 0.851 / 0.893 | 0.182 / 0.153 | 0.69 / 0.76 / 0.96 | 0.26 (2.42) / 0.16 (0.94) s | 52 / 11 s |
+| fr8 (8) | 4 / 4 / 8 | 0.776 (Ø 3) / 0.833 | 0.276 (Ø 3) / 0.223 | 0.50 / 0.56 / 0.93 | 0.39 (1.78) / 0.17 (1.44) s | 52 / 9 s |
+| de6_long (6), 117 min | 4 / 4 / 6 | 0.830 / 0.856 | 0.226 / 0.170 | 0.63 / 0.71 / 0.97 | 0.32 (1.49) / 0.15 (0.65) s | 1915 / 276 s |
+
+*Bewertung gegen den Qualitätsmaßstab:*
+- **Wort→Sprecher:** bei ≤ 4 Sprechern überall ≥ WLK (0,97–0,99 gegen 0,90–0,96). Bei 6–8 Sprechern mit `max_speakers=8` 0,81–0,99 gegen 0,50–0,71.
+- **Sprecher getrennt:** in allen 6- und 8-Sprecher-Dateien ≥ 5 (en6: 5, en8: 7, sonst exakt). Zwei libritts-Stimmen fallen zusammen.
+- **Abdeckung:** in 14 von 16 Dateien ≥ WLK. Darunter: de2 −0,5 Punkte (WER dort besser), en8 −0,9 Punkte.
+- **WER:** in 15 von 16 Dateien ≤ WLK. Ausnahme en8: +1,0 Punkte.
+- **Sprung ins Audio:** Median in 14 von 16 Dateien ≤ WLK (en2/fr2 +0,01 s); p90 bei 6–8 Sprechern deutlich besser, bei de4/en2 0,1–0,2 s schlechter.
+- **Einordnung der Ausreißer:** Alle liegen innerhalb der gemessenen Streuung. Whisper ist durch das Temperatur-Fallback nicht deterministisch, und WLK streut zwischen zwei Läufen derselben Datei stark: de6 WER 0,168 → 0,214, fr8 0,258 / 0,323 / 0,247. Ab asr02 deshalb mindestens 2 Läufe je Seite mitteln.
+- **Sprache:** `auto` richtig in allen 15 synthetischen Dateien (Wahrscheinlichkeit ≥ 0,99) und in den 4 echten (≥ 0,97), auch mit 20 s Rauschen vorweg. Kein übersetzter Text: die WER liegt überall im Bereich der Ausgangssprache.
+  - Die naive Erkennung (erste 30 s) lag hier ebenfalls richtig, 20 s Rauschen reichen also nicht als Härtefall. Die robuste Erkennung (VAD + 4 Abschnitte) kostet fast nichts und bleibt.
+  - **WLK liefert über `/asr` gar keine Sprache** (kein `detected_language` in den `lines`), Murmur setzt `meeting.language` heute bei `auto` also nie.
+- **`medium` vs. `large-v3-turbo`** (nur Whisper): WER en 0,023–0,033 gegen 0,028–0,051, fr 0,118–0,254 gegen 0,138–0,215. Also gemischt, aber turbo halb so viel GPU-Speicher (2,4 GB) und schneller. Wir bleiben bei `medium` (gleiches Modell wie WLK); turbo ist die Reserve laut Maßstab.
+
+*Ressourcen auf `mai` (RTX 3080, 10 GB):*
+- **GPU:** Belegt sind 4,56 GB (WLK 2,67 GB + pyInvoice2Data 2,0 GB). Der Spike-Prozess (Whisper `medium` + pyannote) braucht +4,2–5,1 GB, Spitze also 8,7–9,7 GB mit laufendem WLK.
+  - Ohne WLK (nach asr05) sind es ~7 GB.
+  - **Solange WLK in asr02–asr04 für Vergleichsmessungen weiterläuft, wird es eng:** Messungen gegen WLK und murmur-asr nacheinander, nie gleichzeitig. Einen Parallelbetrieb gibt es nicht, nach der Umstellung bleiben ~7 GB.
+- **RAM:** 2,4 GB für kurze Dateien, **9,4 GB Spitze für 2 h** (pyannote über die ganze Datei; `mai` hat 30 GB). In asr02 beobachten.
+- **Laufzeit:** 2–3 min Audio in 5–12 s; **2 h in 4,6 min** (Whisper 183 s + Diarisierung 93 s). WLK braucht wegen Murmurs 4×-Echtzeit-Drossel 33–91 s bzw. 32 min.
+
+*Gefundene Fallen (für asr02):*
+- `condition_on_previous_text=True` (Default) hat in fr2 ganze Beiträge verschluckt (Abdeckung 0,74 → 0,94 mit `False`). Deshalb immer `False`.
+- Silero-VAD-Parameter: Weder `0.3/800 ms` noch `0.4/600 ms` war insgesamt besser als der Default. **`0.4/600 ms` ließ faster-whisper 1.2.1 bei fr2 reproduzierbar abstürzen** (`IndexError` in `add_word_timestamps`). Der Dienst muss das pro Abschnitt abfangen, z. B. Abschnitt ohne Wortzeiten wiederholen.
+- **Schwäche gegenüber Sortformer:** Die Fixture `tts_meeting.ogg` hat zwei extrem ähnliche Stimmen (Kosinus 0,82, verschiedene Suite-Stimmen ≤ 0,39). pyannote erkennt 1 Sprecher, WLK 2; Tuning von `clustering.threshold`/`Fb` hilft nicht. Echte Stimmen klingen weniger gleich; bestätigen lässt sich das erst mit echten Meetings nach der Umstellung.
+- Erster WLK-Lauf der 2-h-Datei lief, während meine Experimente dieselbe GPU nutzten: WLK hörte nach 4305 s auf zu transkribieren (Backpressure 1237 s, „FFmpeg read timeout“, Session „idle“ geschlossen). Murmurs Client lief danach (unter Windows) in keinen seiner Timeouts und hing > 40 min. Allein auf der GPU lief WLK sauber durch. Nicht weiter untersucht, `wlk.py` entfällt in asr04.
+
+*Live-Machbarkeit* (`asr/spike/live.py`, Äußerungen per Silero-VAD ≤ 15 s, Whisper `medium` Beam 1 + Embedding `wespeaker-voxceleb-resnet34-LM`, Online-Clustering gegen Sprecher-Mittelwerte):
+- **Rechenzeit pro Äußerung 170–300 ms** bei 4,5–6,7 s langen Äußerungen. Live-Text kommt also ~0,3 s nach Ende der Äußerung; der `buffer` alle ~2 s überbrückt die Äußerung selbst.
+- Sprache bei allen Dateien ab der ersten Äußerung sicher (≥ 0,8) und richtig.
+- **Live-Sprecher:** Schwelle (Kosinus) 0,4–0,5 ist am besten. Trefferquote 0,96 (2 Sprecher), 0,88–0,96 (4), 0,93 (6), 0,85–0,96 (8). Sprecherzahl bis 6 exakt; bei 8 Sprechern fehlt bei 0,4 je einer, bei 0,5 nur noch bei en8. Startwert für asr03: **0,45**.
+- Noch nicht gemessen: der Vergleich mit WLK-Live im Echtzeittakt (Maßstab „Live“). Das macht das Echtzeit-Skript in asr03.
+
+*Ablage:* Generator und Auswertung in `asr/testdata/` (bleiben), Spike-Skripte in `asr/spike/` (werden in asr02 gelöscht). Audio und Ergebnisse liegen gitignored unter `asr/testdata/out/` bzw. auf `mai` unter `/root/murmur-asr-spike/`.
 
 ---
 
@@ -224,7 +319,8 @@ Modelle liegen in einem Volume (`/models`), nicht im Image.
 - [ ] Submodul `external/WhisperLiveKit` entfernen (`.gitmodules`, AGENTS.md-Regel, README-Klonhinweis `--recurse-submodules`/`core.longpaths` prüfen)
 - [ ] `docs/whisperlivekit.md` durch `docs/asr.md` ersetzen: Einrichtung auf eigenem GPU-Host, HF-Token, Hardware-Empfehlung mit Messwerten aus asr01–asr03, `ASR_MAX_SPEAKERS`, Prüfen, Aktualisieren, Fehlersuche
 - [ ] README, `docs/development.md`, `docs/deployment.md`, `scripts/smoke.sh`, AGENTS.md (Root und backend: „Externe Dienste“, Befehle, Testregeln) aktualisieren; `CHANGELOG.md`-Eintrag
-- [ ] Produktiv-Murmur auf `mai:9022` umgestellt; eine Woche Parallelbetrieb mit echten Meetings. **Das ist der erste Test mit echten Aufnahmen:** Ein Skript schickt das gespeicherte Audio echter Meetings zusätzlich an WLK (9020) und vergleicht beide Ergebnisse (Sprecheranzahl, Textmenge, Sprache, Stichproben-Abschnitte für den Nutzer). Ohne Wahrheitsdatei entscheidet der Nutzer anhand der Stichproben (gleiche Stelle, beide Transkripte nebeneinander), ob murmur-asr mindestens so gut ist. Danach Nutzerfreigabe
+- [ ] **Direkter Wechsel, kein Parallelbetrieb:** Nach Nutzerfreigabe Produktiv-Murmur auf `mai:9022` umstellen und den WLK-Container stoppen (nicht löschen). Rückweg bis zur Löschfreigabe: vorheriges Murmur-Image mit WLK-Konfiguration und WLK-Container wieder starten; die Befehle stehen in den Notizen.
+- [ ] Erste echte Meetings nach der Umstellung mit dem Nutzer prüfen (Sprecheranzahl, Textmenge, Sprache, Stichproben zum Gegenhören). Das ist der erste Test mit echten Aufnahmen; einen WLK-Vergleich gibt es dabei nicht mehr
 - [ ] Nach Nutzerfreigabe WLK auf `mai` vollständig löschen: Container `whisperlivekit` und `whisperlivekit-diart`, Images `whisperlivekit:*`, Volumes, `/root/code/WhisperLiveKit` (inkl. `compose.mai.yml`, `compose.diart.yml`, `.env.diart` mit HF-Token – den Token vorher nach `asr/.env` übernehmen). Vorher die Befehle zeigen und auf ausdrückliches Okay warten
 
 **Akzeptanz:** `grep -ri whisperlivekit` findet nur noch historische Einträge (architecture.md §14, CHANGELOG, Roadmap-Notizen); frischer Klon ohne Submodule startet; Nutzer hat die Umstellung freigegeben.

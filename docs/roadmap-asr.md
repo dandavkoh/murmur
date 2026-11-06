@@ -393,7 +393,7 @@ Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Tes
 
 ## asr04 – Murmur auf murmur-asr umstellen
 
-**Status:** 🟨
+**Status:** ✅
 **Ziel:** Murmur nutzt nur noch `murmur-asr`; alle bisherigen Funktionen bleiben erhalten.
 
 - [x] `backend/app/asr.py` ersetzt `wlk.py` (siehe „Änderungen in Murmur“); Worker-Fortschritt: „Transkribiere … / …“, dann „Erkenne Sprecher“; `_suspicious`/Neuanforderung entfernen, „keine Sprache erkannt“ bleibt
@@ -448,7 +448,7 @@ Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Tes
   - **Einzelne Dateien unter WLK:** WER bei en6 (+0.01), fr4_silence (+0.03), fr8_r2 (+0.08), fr8_r3 (+0.01); Abdeckung bei de2 und en6 (−0.01). Geprüft, ob beim Einbau etwas verloren geht: dieselben Dateien direkt an mai:9022 geschickt, einmal so kodiert wie Murmur (Opus 32k), einmal verlustfrei (FLAC). Opus 32k ist nicht schlechter (de2 WER 0.128 statt 0.181, fr4_silence 0.125 statt 0.134). Die Abweichungen sind Eingabe-Empfindlichkeit von Whisper: Leicht anderes Resampling ergibt ±0.03–0.10 WER auf einzelnen Dateien, ebenso bei WLK (fr8_r2: WLK direkt 0.323, über Murmur 0.245). Kein systematischer Verlust; Opus 32k bleibt.
   - Dauer: 21 Dateien (172 min Audio) durch Murmur in 9 min mit murmur-asr, davon 6 min für die 2-h-Datei; mit WLK ~45 min.
 - **Doku:** architecture.md §1, §5, §12, §13, §14; README (Konfiguration, Abschnitt „Transkriptionsdienst murmur-asr“, Fehlersuche), `.env.example`, backend/AGENTS.md (Struktur, Test-Fake). Bewusst für asr05 gelassen: Compose-Profil `asr` (baut noch WLK und passt nicht mehr zu Murmur, steht so im README), `docs/whisperlivekit.md`, `scripts/smoke.sh`-Kommentar, Root-AGENTS.md „Externe Dienste“, CHANGELOG.
-- **Offen:** Live-Aufnahme am Handy gegen `mai:9022` (macht der Nutzer). Erst danach ✅.
+- **Offen, verschoben:** Live-Aufnahme am Handy gegen `mai:9022` (Checkbox oben bleibt offen). Der Nutzer kann erst prüfen, wenn alle asr-Phasen fertig sind, und hat asr04 am 6.11.2026 trotzdem abgeschlossen. Der Handy-Test gehört zu den ersten echten Meetings nach der Umstellung in asr05.
 
 ---
 

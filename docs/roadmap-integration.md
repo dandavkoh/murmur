@@ -178,7 +178,7 @@ Messdaten (CSV, Protokolle) liegen nur im Scratchpad der Agent-Session und nicht
 
 ## integration04 – Hardening & Release v1.0
 
-**Status:** 🟨
+**Status:** ✅
 **Ziel:** Produktivsetzung.
 
 - [x] Security-Review:
@@ -192,7 +192,7 @@ Messdaten (CSV, Protokolle) liegen nur im Scratchpad der Agent-Session und nicht
 - [x] Empfehlung LDAPS umgesetzt oder bewusst dokumentiert
 - [x] Backup/Restore einmal real durchgespielt und dokumentiert
 - [x] Docs final: README, architecture.md (Entscheidungs-Log vollständig), `CHANGELOG.md` mit v1.0.0
-- [ ] Git-Tag `v1.0.0` (erst nach Freigabe durch den Nutzer)
+- [x] Git-Tag `v1.0.0` (erst nach Freigabe durch den Nutzer)
 
 **Akzeptanz:** Review ohne offene kritische Punkte; Tag gesetzt; Vision-Kriterien „v1.0“ aus [vision.md](vision.md) erfüllt.
 

@@ -32,6 +32,8 @@ Mehr zum Warum: [docs/vision.md](docs/vision.md) · Technik: [docs/architecture.
 
 ## Screenshots
 
+**Demo-Video (2 min):** [media/murmur-demo.mp4](media/murmur-demo.mp4), ein Rundgang durch App, Verarbeitung, Faktencheck, PDF und API.
+
 Echte Aufnahmen der App (v1.0, Produktions-Stack). Das Demo-Meeting ist ein gestellter, per Text-to-Speech vertonter Jour fixe mit drei Stimmen. Transkript, Sprechervorschläge und Protokoll kommen unverändert aus WhisperLiveKit und dem LLM.
 
 | Meetings | Aufnahme | Verarbeitung |

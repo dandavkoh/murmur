@@ -1,6 +1,6 @@
 # AGENTS.md – murmur-asr
 
-Gilt zusätzlich zur [Root-AGENTS.md](../AGENTS.md). Plan und API: [docs/roadmap-asr.md](../docs/roadmap-asr.md).
+Gilt zusätzlich zur [Root-AGENTS.md](../AGENTS.md). Plan und API: [docs/roadmap-asr.md](../docs/roadmap-asr.md), Betrieb: [docs/asr.md](../docs/asr.md).
 
 `murmur-asr` ist Murmurs eigener Transkriptionsdienst: Audio rein, Segmente mit Sprecher und Sprache raus. Eigenständiges uv-Projekt mit eigenem Image; teilt keinen Code mit `backend/`.
 
@@ -25,7 +25,6 @@ docker compose logs -f asr
 # Deployment prüfen (Testdaten erzeugt asr/testdata/make_meeting.py)
 python testdata/eval.py --url http://mai.manner.local:9022 --runs 2 testdata/out/de8.ogg
 uv run python testdata/live_eval.py testdata/out/de4.ogg          # Live: 3-s-WebM-Chunks im Echtzeittakt
-uv run python testdata/live_eval.py --wlk testdata/out/de4.ogg    # dasselbe gegen WLK-Live (Vergleich)
 ```
 
 ## Struktur
@@ -46,7 +45,7 @@ testdata/        Testmeeting-Generator, score.py, eval.py (Batch) und live_eval.
 
 - **Nur was Murmur nutzt:** `GET /health`, `POST /v1/transcribe`, `WS /v1/live`. Keine weiteren Endpunkte, Backends, Übersetzung oder Optionen auf Vorrat.
 - **Englisch im Code:** Bezeichner, Kommentare, Logs, Tests und Fehlermeldungen. Der Dienst hat keine Endnutzer; Murmur übersetzt Fehler für Menschen.
-- **Konfiguration** nur über `app/config.py` (Umgebungsvariablen, `asr/.env`). Neue Variablen kommen auch in `.env.example` und die Tabelle in roadmap-asr.md bzw. später `docs/asr.md`.
+- **Konfiguration** nur über `app/config.py` (Umgebungsvariablen, `asr/.env`). Neue Variablen kommen auch in `.env.example` und die Tabelle in `docs/asr.md`.
 - **Logging:** keine Transkriptinhalte auf INFO (nur Dauer, Wortzahl, Sprecherzahl, Sprache), keine Tokens oder Keys.
 - **Subprozesse** (ffmpeg) nur per `asyncio.create_subprocess_exec` mit Argumentliste, **nie** über eine Shell.
 - **Ein Modellaufruf zur Zeit:** alles, was Modelle aufruft, läuft in einem Thread unter `transcribe.GPU.use(live=…)`; anstehende Live-Arbeit geht vor. Ein Batch-Job hält die GPU, tritt aber in jedem `check()`/Fortschritt per `yield_to_live()` ab, solange eine Live-Session einen Schritt (`GPU.live_step()`) macht oder auf einen Aufruf wartet. Höchstens ein Batch-Job zur Zeit (`BATCH_LOCK`, sonst `queued`). Uvicorn mit genau einem Worker.

@@ -32,7 +32,7 @@ KEEP_S = 1.0  # trailing silence kept while nobody speaks (speech may start righ
 SPEAKER_THRESHOLD = 0.45  # cosine; 0.4-0.5 was best in the asr01 spike
 MIN_NEW_SPEAKER_S = 1.0  # shorter utterances never open a new speaker (embedding unreliable)
 LANGUAGE_LOCK_PROB = 0.8  # auto: the first utterance this sure fixes the language
-CONTEXT_SEGMENTS = 2  # earlier text given to Whisper as prompt (context, like WLK)
+CONTEXT_SEGMENTS = 2  # earlier text given to Whisper as prompt (context)
 
 
 class DecodeError(Exception):

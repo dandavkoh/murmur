@@ -18,12 +18,12 @@ Murmur ist **ein Container** (`app`): API und PWA auf Port 8000, Daten im Volume
 - Linux-Server mit Docker und Compose v2 (`docker compose version`).
 - Ein DNS-Name, z. B. `murmur.manner.local`, der auf den Server zeigt, **auch aus dem WLAN der Handys**.
 - Zertifikat für genau diesen Namen (im SAN), am besten von der Firmen-CA. Die Handys müssen der ausstellenden CA vertrauen (Abschnitt 5).
-- Der Server erreicht WhisperLiveKit (`mai.manner.local:9020`), den LLM-Server (`mai01.manner.local:8000`), das AD (`192.168.136.2:389`) und optional den SMTP-Server.
+- Der Server erreicht den Transkriptionsdienst murmur-asr (`mai.manner.local:9022`, Einrichtung: [asr.md](asr.md)), den LLM-Server (`mai01.manner.local:8000`), das AD (`192.168.136.2:389`) und optional den SMTP-Server.
 
 ## 2. Repository und Konfiguration
 
 ```bash
-git clone --recurse-submodules <repo-url> /opt/murmur
+git clone <repo-url> /opt/murmur
 cd /opt/murmur
 cp .env.example .env
 nano .env
@@ -113,13 +113,13 @@ Was die Vorlage erledigt und warum:
 | Security-Header und CSP | Dieselben, die sonst Caddy setzt. `/docs` (Swagger von CDN) ohne CSP. |
 | Redirect 80 → 443 | Über `http://` gibt es kein Mikrofon. |
 
-Ein WebSocket-Upgrade ist nicht nötig: Den WebSocket zu WhisperLiveKit öffnet der Server, nicht der Browser.
+Ein WebSocket-Upgrade ist nicht nötig: Den WebSocket zu murmur-asr öffnet der Server, nicht der Browser.
 
 ## 4. Prüfen
 
 ```bash
 curl https://murmur.manner.local/api/health?deep=1
-# {"status":"ok","checks":{"db":"ok","wlk":"ok","llm":"ok"}}
+# {"status":"ok","checks":{"db":"ok","asr":"ok","llm":"ok"}}
 ```
 
 Ende-zu-Ende-Test (Login, Upload, Transkription, Protokoll, PDF; 1–3 Minuten, braucht `curl` und `jq`):
@@ -145,7 +145,7 @@ Tipps für lange Termine: Handy ans Ladekabel, Bildschirm anlassen (Murmur hält
 | Aufgabe | Befehl |
 |---|---|
 | Logs | `docker compose logs -f app` |
-| Update | `git pull --recurse-submodules && docker compose up -d --build` (Migrationen laufen automatisch) |
+| Update | `git pull && docker compose up -d --build` (Migrationen laufen automatisch) |
 | Neustart | `docker compose restart app` (laufende Jobs werden fortgesetzt) |
 | Backup | `scripts/backup.sh /pfad/zum/backup` |
 | Restore | `scripts/restore.sh /pfad/zum/backup/murmur-<datum>.tar` |
@@ -170,6 +170,6 @@ Sobald der Domain Controller ein Zertifikat hat: `LDAP_USE_TLS=true` (und ggf. `
 | Upload bricht mit 413 ab | `client_max_body_size` im Proxy zu klein (mind. 10m). |
 | 502 Bad Gateway | App läuft nicht oder falscher Port: `docker compose ps`, `curl http://127.0.0.1:8000/api/health`. |
 | Caddy startet nicht, Port 80/443 belegt | Es läuft schon ein Webserver: Weg B nehmen. |
-| `deep=1` zeigt `wlk` oder `llm` nicht `ok` | Server erreicht `mai`/`mai01` nicht: DNS, Firewall, `WLK_BASE_URL`/`LLM_API_BASE` prüfen. |
+| `deep=1` zeigt `asr` oder `llm` nicht `ok` | Server erreicht `mai`/`mai01` nicht: DNS, Firewall, `ASR_BASE_URL`/`LLM_API_BASE` prüfen. `asr` meldet erst `ok`, wenn die Modelle geladen sind ([asr.md](asr.md#fehlersuche)). |
 | Login schlägt fehl | `LDAP_*` prüfen, Logs ansehen; testweise `LDAP_REQUIRED_GROUP` leeren. |
 | Zertifikat liegt als `.pfx` vor | Umwandeln: `openssl pkcs12 -in murmur.pfx -nokeys -out cert.pem` und `openssl pkcs12 -in murmur.pfx -nocerts -nodes -out key.pem` |

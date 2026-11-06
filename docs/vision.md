@@ -10,7 +10,7 @@ In Terminen der Geschäftsführung, in Kundengesprächen oder Teamrunden wird vi
 
 **Murmur** ist eine schicke, mobile Web-App (PWA). Man startet sie auf dem Smartphone, legt das Gerät auf den Tisch und drückt auf Aufnahme. Danach:
 
-1. wird das Gespräch **on-premises** transkribiert (WhisperLiveKit, eigene GPU),
+1. wird das Gespräch **on-premises** transkribiert (eigener Dienst murmur-asr auf eigener GPU),
 2. werden Sprecher erkannt und **Namen zugeordnet**,
 3. erstellt ein **LLM im eigenen Netz** ein strukturiertes Protokoll:
    - Zusammenfassung

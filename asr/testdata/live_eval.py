@@ -1,16 +1,15 @@
 """Check live preview like the PWA does it: a file as 3-s WebM/Opus chunks in real time.
 
-    uv run python testdata/live_eval.py [--url ws://mai.manner.local:9022] [--wlk] out/de4.ogg ...
+    uv run python testdata/live_eval.py [--url ws://mai.manner.local:9022] out/de4.ogg ...
 
 The file is encoded once to one WebM/Opus stream (header in the first chunk) and cut into
 chunk-sized pieces; piece i is sent when its audio would be recorded, i.e. at (i + 1) * chunk.
---wlk talks WhisperLiveKit's /asr protocol instead (default URL then ws://mai.manner.local:9020).
 
 Per file one JSON line: text lag, seconds from the empty end message to done, update count, and
 the score of the final segments against <file>.truth.json. The final state is written to
 <file>.<tag>.hyp.json.
 
-Text lag (needs truth.json, same for both protocols, no timestamps involved): every 0.5 s the
+Text lag (needs truth.json, no timestamps involved): every 0.5 s the
 words shown so far are counted; lag = audio sent minus the time at which the truth had spoken that
 many words. `lag_fixed` counts fixed segments only, `lag_seen` also the provisional buffer (what
 the user sees). Median / p90 over the stream.
@@ -29,7 +28,6 @@ import websockets
 from score import score, words
 
 SAMPLE_S = 0.5
-SILENCE_SPEAKER = -2  # WLK's marker for a pause
 
 
 def webm(path: Path) -> tuple[bytes, float]:
@@ -44,25 +42,6 @@ def webm(path: Path) -> tuple[bytes, float]:
         capture_output=True, check=True, text=True,
     ).stdout  # fmt: skip
     return out, float(probe)
-
-
-def seconds(ts: str) -> float:
-    h, m, s = ts.split(":")
-    return int(h) * 3600 + int(m) * 60 + float(s)
-
-
-def segments_of(msg: dict, wlk: bool) -> list[dict] | None:
-    """Fixed segments of an update in murmur-asr's format, None if msg is no update."""
-    if not wlk:
-        return msg["segments"] if msg["type"] == "update" else None
-    if "lines" not in msg:
-        return None
-    return [
-        {"start_s": seconds(x["start"]), "end_s": seconds(x["end"]), "speaker": x["speaker"],
-         "text": x["text"].strip(), "language": x.get("detected_language")}
-        for x in msg["lines"]
-        if x.get("speaker") != SILENCE_SPEAKER and (x.get("text") or "").strip()
-    ]  # fmt: skip
 
 
 def spoken_at(truth: dict) -> list[float]:
@@ -84,7 +63,7 @@ def stats(xs: list[float]) -> tuple[float, float]:
     return round(xs[len(xs) // 2], 1), round(xs[int(len(xs) * 0.9)], 1)
 
 
-async def run(url: str, path: Path, chunk_s: float, wlk: bool, spoken: list[float]) -> dict:
+async def run(url: str, path: Path, chunk_s: float, spoken: list[float]) -> dict:
     data, duration = webm(path)
     n = math.ceil(duration / chunk_s)
     size = math.ceil(len(data) / n)
@@ -105,14 +84,14 @@ async def run(url: str, path: Path, chunk_s: float, wlk: bool, spoken: list[floa
         async def receive() -> None:
             async for raw in ws:
                 msg = json.loads(raw)
-                if msg.get("type") in ("done", "ready_to_stop"):
+                if msg["type"] == "done":
                     state["done_at"] = time.monotonic()
                     return
-                if msg.get("type") == "error" or msg.get("status") == "error":
+                if msg["type"] == "error":
                     raise RuntimeError(msg)
-                if (segs := segments_of(msg, wlk)) is not None:
-                    state["segments"] = segs
-                    state["buffer"] = msg.get("buffer_transcription" if wlk else "buffer") or ""
+                if msg["type"] == "update":
+                    state["segments"] = msg["segments"]
+                    state["buffer"] = msg.get("buffer") or ""
                     state["updates"] += 1
 
         async def sample() -> None:
@@ -143,26 +122,21 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("files", nargs="+", type=Path)
     ap.add_argument("--url")
-    ap.add_argument("--wlk", action="store_true")
     ap.add_argument("--language", default="auto")
     ap.add_argument("--chunk", type=float, default=3.0)
     ap.add_argument("--tag")
     args = ap.parse_args()
-    base = args.url or ("ws://mai.manner.local:9020" if args.wlk else "ws://mai.manner.local:9022")
-    url = base + ("/asr" if args.wlk else "/v1/live")
+    url = (args.url or "ws://mai.manner.local:9022") + "/v1/live"
     if args.language != "auto":
         url += f"?language={args.language}"
-    tag = args.tag or ("wlk_live" if args.wlk else "live")
+    tag = args.tag or "live"
     for path in args.files:
         stem = path.name.split(".")[0]
         truth_path = path.with_name(f"{stem}.truth.json")
         truth = json.loads(truth_path.read_text("utf-8")) if truth_path.exists() else None
         spoken = spoken_at(truth) if truth else []
-        result = asyncio.run(run(url, path, args.chunk, args.wlk, spoken))
-        language = next((s.pop("language", None) for s in result["segments"]), None)
-        for s in result["segments"]:
-            s.pop("language", None)
-        hyp = {"language": language or args.language, "segments": result.pop("segments")}
+        result = asyncio.run(run(url, path, args.chunk, spoken))
+        hyp = {"language": args.language, "segments": result.pop("segments")}
         path.with_name(f"{stem}.{tag}.hyp.json").write_text(
             json.dumps(hyp, ensure_ascii=False, indent=1), "utf-8"
         )

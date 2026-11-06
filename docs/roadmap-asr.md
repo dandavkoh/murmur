@@ -18,7 +18,7 @@ Status-Legende: ⬜ offen · 🟨 in Arbeit · ✅ fertig
 
 ## Warum
 
-- **Sprecher:** Sortformer (WLK) hat fest 4 Kanäle. Das zweite WLK-Backend diart ist in WLK defekt (Test 6.11.2026: 2 statt 8 Sprecher, ~35 % Text, eine globale Instanz für alle Sessions; Details in [whisperlivekit.md](whisperlivekit.md#mehr-als-4-sprecher)).
+- **Sprecher:** Sortformer (WLK) hat fest 4 Kanäle. Das zweite WLK-Backend diart ist in WLK defekt (Test 6.11.2026: 2 statt 8 Sprecher, ~35 % Text, eine globale Instanz für alle Sessions; Details in [asr.md](asr.md#herkunft)).
 - **Größe:** Das WLK-Image mit Sortformer ist 23 GB groß, fast alles davon ist das NeMo-Toolkit. Murmur nutzt von WLK nur Whisper und Diarisierung.
 - **Komplexität in Murmur:** Die finale Transkription ist eigentlich ein Batch-Job. Weil WLK ein Streaming-Server ist, speist [backend/app/wlk.py](../backend/app/wlk.py) die Datei gedrosselt per WebSocket ein (4× Echtzeit, Backpressure, Stall-Timeouts) und fordert stillschweigend unvollständige Ergebnisse neu an (`_suspicious`). Ein Batch-Aufruf braucht davon nichts.
 - **Qualität:** Eine Offline-Diarisierung sieht das ganze Meeting auf einmal und clustert global. Sie sollte auch bei ≤ 4 Personen und über Stunden konsistenter sein als Streaming. asr01 muss das belegen.
@@ -454,13 +454,13 @@ Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Tes
 
 ## asr05 – Betrieb, Doku, WLK entfernen
 
-**Status:** ⬜
+**Status:** 🟨 (Repo fertig; Umstellung, Prüfung echter Meetings und Löschen auf `mai` warten auf Freigabe)
 **Ziel:** Der neue Dienst ist der dokumentierte Standard; WLK ist aus dem Repo und von `mai` vollständig gelöscht.
 
-- [ ] Compose-Profil `asr` in `compose.yaml` baut `asr/` statt des Submoduls; `docker compose --profile asr config` gültig
-- [ ] Submodul `external/WhisperLiveKit` entfernen (`.gitmodules`, AGENTS.md-Regel, README-Klonhinweis `--recurse-submodules`/`core.longpaths` prüfen)
-- [ ] `docs/whisperlivekit.md` durch `docs/asr.md` ersetzen: Einrichtung auf eigenem GPU-Host, HF-Token, Hardware-Empfehlung mit Messwerten aus asr01–asr03, `ASR_MAX_SPEAKERS`, Prüfen, Aktualisieren, Fehlersuche
-- [ ] README, `docs/development.md`, `docs/deployment.md`, `scripts/smoke.sh`, AGENTS.md (Root und backend: „Externe Dienste“, Befehle, Testregeln) aktualisieren; `CHANGELOG.md`-Eintrag
+- [x] Compose-Profil `asr` in `compose.yaml` baut `asr/` statt des Submoduls; `docker compose --profile asr config` gültig
+- [x] Submodul `external/WhisperLiveKit` entfernen (`.gitmodules`, AGENTS.md-Regel, README-Klonhinweis `--recurse-submodules`/`core.longpaths` prüfen)
+- [x] `docs/whisperlivekit.md` durch `docs/asr.md` ersetzen: Einrichtung auf eigenem GPU-Host, HF-Token, Hardware-Empfehlung mit Messwerten aus asr01–asr03, `ASR_MAX_SPEAKERS`, Prüfen, Aktualisieren, Fehlersuche
+- [x] README, `docs/development.md`, `docs/deployment.md`, `scripts/smoke.sh`, AGENTS.md (Root und backend: „Externe Dienste“, Befehle, Testregeln) aktualisieren; `CHANGELOG.md`-Eintrag
 - [ ] **Direkter Wechsel, kein Parallelbetrieb:** Nach Nutzerfreigabe Produktiv-Murmur auf `mai:9022` umstellen und den WLK-Container stoppen (nicht löschen). Rückweg bis zur Löschfreigabe: vorheriges Murmur-Image mit WLK-Konfiguration und WLK-Container wieder starten; die Befehle stehen in den Notizen.
 - [ ] Erste echte Meetings nach der Umstellung mit dem Nutzer prüfen (Sprecheranzahl, Textmenge, Sprache, Stichproben zum Gegenhören). Das ist der erste Test mit echten Aufnahmen; einen WLK-Vergleich gibt es dabei nicht mehr
 - [ ] Nach Nutzerfreigabe WLK auf `mai` vollständig löschen: Container `whisperlivekit` und `whisperlivekit-diart`, Images `whisperlivekit:*`, Volumes, `/root/code/WhisperLiveKit` (inkl. `compose.mai.yml`, `compose.diart.yml`, `.env.diart` mit HF-Token – den Token vorher nach `asr/.env` übernehmen). Vorher die Befehle zeigen und auf ausdrückliches Okay warten
@@ -468,3 +468,54 @@ Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Tes
 **Akzeptanz:** `grep -ri whisperlivekit` findet nur noch historische Einträge (architecture.md §14, CHANGELOG, Roadmap-Notizen); frischer Klon ohne Submodule startet; Nutzer hat die Umstellung freigegeben.
 
 **Notizen:**
+
+*Repo (6.11.2026):*
+- Compose-Profil `asr`: Dienst `asr`, `build: asr`, `gpus: all`, `env_file: asr/.env` (optional), Volume `asr-models`, nur `expose` (Murmur: `ASR_BASE_URL=http://asr:8000`). `docker compose --profile asr config` gültig. Das Image selbst wurde nicht im Profil gebaut (identisch mit `asr/compose.yaml`, auf `mai` gebaut und in Betrieb). `HF_TOKEN` steht nicht mehr in der Root-`.env.example`, sondern nur in `asr/.env`.
+- Submodul entfernt: `git rm external/WhisperLiveKit`, `.gitmodules` gelöscht (war danach leer), `.git/modules/…` und der Eintrag in `.git/config` lokal entfernt. Klonen ohne `--recurse-submodules` und ohne `core.longpaths`.
+- `docs/asr.md` ersetzt `docs/whisperlivekit.md` (Hardware mit Messwerten asr02–asr04, Qualität, HF, Einrichtung A eigener Host / B Profil, Konfiguration, Prüfen, Aktualisieren, Fehlersuche, Herkunft). Tote Links in architecture.md §14 und roadmap-integration.md auf „Git-Historie“ bzw. `asr.md` umgebogen.
+- Zusätzlich: `asr/testdata/live_eval.py` ohne `--wlk`-Modus (Vergleich gegen WLK-Live ist nach dem Löschen nicht mehr möglich), gegen `mai:9022` geprüft. architecture.md (API-Tabelle, Compose, §13, §14), vision.md, asr/AGENTS.md angepasst. Root-AGENTS.md: murmur-asr statt Submodul-Regel, „Externe Dienste“, Befehle und DoD für `asr/`.
+- Bewusst behalten: Aliase `WLK_BASE_URL`/`WLK_LANGUAGE` (bestehende `.env`, asr04), historische Einträge in §14, CHANGELOG, Roadmap-Notizen und `session-prompts.md`; README-Bildunterschrift „v1.0 … aus WhisperLiveKit“ (stimmt für die Screenshots).
+- **Frischer Klon** (lokaler Klon des Arbeitsstands, ohne Submodule, Windows, Docker): `cp .env.example .env`, nur `PUBLIC_HOST=localhost`, `SESSION_SECRET`, `AUTH_MODE=dev` gesetzt, `docker compose up --build` → `app` healthy, `/api/health?deep=1` → `db/asr/llm ok` (gegen `mai:9022`), `scripts/smoke.sh` → `SMOKE OK: summary 269 chars, PDF 21099 bytes`. Danach Stack, Volumes und Image entfernt.
+- Checks: `asr/` ruff + 81 Tests grün; backend/frontend unverändert (nur Doku).
+
+*Stand auf `mai` (6.11.2026, nur gelesen):* `murmur-asr-asr-1` healthy auf 9022 (`ASR_MAX_SPEAKERS=8`, `HF_TOKEN` in `/root/murmur-asr/.env`, identisch mit dem aus `.env.diart`). `whisperlivekit` läuft noch auf 9020, `whisperlivekit-diart` gestoppt. Produktiv-Murmur läuft nicht auf `mai`. Seit v1.0.0 gibt es keine DB-Migration, ein Rückweg auf das alte Image ist also datenbanksicher.
+
+*Umstellung Produktiv-Murmur (erst nach Freigabe; Host und Pfad laut deployment.md `/opt/murmur`, Image `<projekt>-app`, Projektname per `docker compose ls`):*
+```bash
+# Murmur-Host
+cd /opt/murmur
+docker image tag murmur-app:latest murmur-app:wlk-rollback   # altes Image (v1.0.0, WLK) sichern
+cp .env .env.wlk-rollback
+git rev-parse HEAD > .rev.wlk-rollback
+# .env: WLK_BASE_URL / WLK_LANGUAGE entfernen, ASR_BASE_URL=http://mai.manner.local:9022, ASR_LANGUAGE=auto
+git fetch && git checkout <stand mit asr05>
+docker compose up -d --build
+curl -k "https://<PUBLIC_HOST>/api/health?deep=1"            # checks.asr = ok
+scripts/smoke.sh                                             # SMOKE OK
+# mai: WLK nur stoppen, nicht löschen
+cd /root/code/WhisperLiveKit && docker compose -f compose.mai.yml stop
+```
+
+*Rückweg bis zur Löschfreigabe:*
+```bash
+# mai
+cd /root/code/WhisperLiveKit && docker compose -f compose.mai.yml start
+curl http://mai.manner.local:9020/health                     # ready, ~30 s
+# Murmur-Host
+cd /opt/murmur
+cp .env.wlk-rollback .env
+git checkout "$(cat .rev.wlk-rollback)"
+docker image tag murmur-app:wlk-rollback murmur-app:latest
+docker compose up -d --no-build
+```
+Meetings, die mit murmur-asr transkribiert wurden, bleiben gültig (Segmente in der DB). Ein Meeting, das während des Rückwechsels läuft, wird beim Start neu eingereiht.
+
+*Löschen auf `mai` (erst nach Freigabe, nach den ersten echten Meetings):*
+```bash
+docker rm -f whisperlivekit whisperlivekit-diart
+docker image rm whisperlivekit:gpu-sortformer whisperlivekit:gpu-diart whisperlivekit:gpu-diart-pa
+docker volume rm whisperlivekit_whisperlivekit-cache whisperlivekit_hf-cache whisperlivekit-diart_whisperlivekit-diart-cache
+rm -rf /root/code/WhisperLiveKit      # inkl. compose.mai.yml, compose.diart.yml, .env.diart (Token liegt schon in /root/murmur-asr/.env)
+docker builder prune                  # optional: 120 GB Build-Cache, unbenutzt (auch von anderen Builds)
+```
+Nicht anfassen: `murmur-asr*`, `hwdsl2/whisper-server` und Volume `scribecrate_whisper-data` (gehören zu `scribecrate`, nicht zu WLK), open-webui, searxng, portainer, pyInvoice2Data.

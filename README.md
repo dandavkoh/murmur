@@ -57,7 +57,7 @@ Echte Aufnahmen der App (v1.0, Produktions-Stack). Das Demo-Meeting ist ein gest
 PWA ──Chunks (HTTPS)──► Backend (FastAPI) ──► /data (Audio, SQLite)
  ▲                         │
  └──── SSE (Status) ───────┤  Job-Pipeline:
-                           ├─► WhisperLiveKit  → Transkript + Sprecher
+                           ├─► murmur-asr      → Transkript, Sprache, Sprecher
                            ├─► LLM (LiteLLM)   → Sprecher-Namen, Protokoll (Map-Reduce mit Belegen)
                            └─► SMTP            → PDF per Mail
 ```
@@ -68,16 +68,16 @@ PWA ──Chunks (HTTPS)──► Backend (FastAPI) ──► /data (Audio, SQLi
 
 > **Ausführliche Server-Anleitung** (eigenes Zertifikat, Caddy oder vorhandener nginx, Smartphones, Backup, Fehlersuche): [docs/deployment.md](docs/deployment.md)
 
-Voraussetzungen: Docker inkl. Compose v2, die Ports 80 und 443 frei, Zugriff auf WhisperLiveKit, den LLM-Server und das AD. `PUBLIC_HOST` muss per DNS auf den Docker-Host zeigen, auch von den Handys aus.
+Voraussetzungen: Docker inkl. Compose v2, die Ports 80 und 443 frei, Zugriff auf den Transkriptionsdienst murmur-asr, den LLM-Server und das AD. `PUBLIC_HOST` muss per DNS auf den Docker-Host zeigen, auch von den Handys aus.
 
 ```bash
-git clone --recurse-submodules <repo-url> murmur && cd murmur
+git clone <repo-url> murmur && cd murmur
 cp .env.example .env
 nano .env            # Pflicht: PUBLIC_HOST, SESSION_SECRET, LDAP_APP_PASSWORD
 docker compose up --build
 ```
 
-`SESSION_SECRET` erzeugen mit `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Unter Windows bricht der Klon ab („Filename too long“, WhisperLiveKit hat ein tief verschachteltes Untermodul); dann mit `git -c core.longpaths=true clone --recurse-submodules …` klonen.
+`SESSION_SECRET` erzeugen mit `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
 Danach `https://<PUBLIC_HOST>` im Browser öffnen, mit dem Windows-Konto anmelden und auf dem Handy „Zum Home-Bildschirm hinzufügen“. API-Doku: `https://<PUBLIC_HOST>/docs`, Health: `https://<PUBLIC_HOST>/api/health?deep=1`. Aufrufe über `http://` leitet Caddy auf HTTPS um.
 
@@ -115,9 +115,9 @@ Alternativ ein Firmenzertifikat nutzen: `cert.pem` (inkl. Zwischenzertifikate) u
 
 ### Transkriptionsdienst murmur-asr
 
-Murmur transkribiert über den eigenen Dienst `murmur-asr` (Ordner [`asr/`](asr/), faster-whisper + pyannote, Sprecher bis `ASR_MAX_SPEAKERS`). Er läuft auf einem GPU-Host als eigenes Compose-Projekt (`cd asr && docker compose up -d`, Port 9022); Murmur findet ihn über `ASR_BASE_URL`. Einrichtung und Hugging-Face-Freischaltung: [docs/roadmap-asr.md](docs/roadmap-asr.md#hugging-face-was-freigeschaltet-werden-muss).
+Murmur transkribiert über den eigenen Dienst `murmur-asr` (Ordner [`asr/`](asr/), faster-whisper + pyannote, Sprecher bis `ASR_MAX_SPEAKERS`). Er läuft auf einem GPU-Host als eigenes Compose-Projekt (`cd asr && docker compose up -d`, Port 9022); Murmur findet ihn über `ASR_BASE_URL`. Einrichtung, Hardware, Hugging-Face-Freischaltung und Fehlersuche: [docs/asr.md](docs/asr.md).
 
-Das Compose-Profil `asr` im Murmur-Stack baut noch WhisperLiveKit und passt nicht mehr zu Murmur; es wird in Phase asr05 auf `asr/` umgestellt.
+Mit einer NVIDIA-GPU auf dem Murmur-Host kann der Dienst auch im selben Stack laufen: `docker compose --profile asr up --build -d` und `ASR_BASE_URL=http://asr:8000` (Konfiguration in `asr/.env`).
 
 ### Konfiguration
 
@@ -154,7 +154,7 @@ LLM_API_KEY=...
 - **Sicherheit**: Caddy setzt HSTS, CSP und weitere Security-Header. `LDAP_USE_TLS=true` (LDAPS 636 oder StartTLS) verwenden, sobald der DC ein Zertifikat hat, sonst gehen AD-Passwörter im Klartext durchs LAN (Warnung im Log).
 - **Aufbewahrung**: Ein stündlicher Task löscht Audiodateien fertiger Meetings nach `AUDIO_RETENTION_DAYS` (Transkript und Protokoll bleiben).
 - **Herunterfahren**: Laufende Jobs werden zurückgestellt und beim nächsten Start von vorn fortgesetzt.
-- **Update**: `git pull --recurse-submodules && docker compose up --build -d`. Datenbank-Migrationen laufen automatisch.
+- **Update**: `git pull && docker compose up --build -d`. Datenbank-Migrationen laufen automatisch.
 - **Logs**: `docker compose logs -f app`
 - **Health**: `https://<PUBLIC_HOST>/api/health?deep=1`
 
@@ -186,9 +186,7 @@ Interaktive Doku: `https://<PUBLIC_HOST>/docs`. Ausführliche Anleitung (Chunk-P
 | WeasyPrint-Systemlibs | nur für PDF lokal (Windows: GTK-Runtime, siehe WeasyPrint-Doku), alternativ Dev über Docker |
 
 ```bash
-git clone --recurse-submodules <repo-url> murmur && cd murmur
-# oder nachträglich:
-git submodule update --init
+git clone <repo-url> murmur && cd murmur
 cp .env.example .env
 ```
 
@@ -276,7 +274,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec app uv run pytest
 | Frontend | `cd frontend && npm test` |
 | End-to-End | `cd e2e && npm run e2e` (VS Code: Task *E2E: test*) |
 
-In den Tests werden externe Dienste gefakt (LDAP-Mock, Fake-WhisperLiveKit, LLM-Mock, SMTP-Fake). Für Unit- und Integrationstests ist also kein Firmennetz nötig.
+In den Tests werden externe Dienste gefakt (LDAP-Mock, Fake-murmur-asr, LLM-Mock, SMTP-Fake). Für Unit- und Integrationstests ist also kein Firmennetz nötig.
 
 #### End-to-End-Tests (`e2e/`)
 
@@ -290,7 +288,7 @@ npm run e2e           # ca. 3 Minuten; Bericht: npx playwright show-report
 ```
 
 - **Szenarien:** Login, Aufnahme 60 s bis zum fertigen Protokoll, Upload, Sprecher umbenennen (Name im Protokoll), PDF, Löschen, User B sieht die Meeting-URL von User A nur als „nicht gefunden“, Headless-Client (Token in der UI anlegen → `scripts/upload.sh` → Meeting in der PWA → Token widerrufen → 401), Reload während der Aufnahme → Fortsetzen → beide Abschnitte vollständig auf dem Server.
-- **Kein Firmennetz nötig:** `e2e/stack.py` startet ein Fake-WhisperLiveKit und das Backend; das LLM antwortet über LiteLLMs `mock_response` (per `LLM_EXTRA_PARAMS`) mit einem festen Protokoll.
+- **Kein Firmennetz nötig:** `e2e/stack.py` startet ein Fake-murmur-asr und das Backend; das LLM antwortet über LiteLLMs `mock_response` (per `LLM_EXTRA_PARAMS`) mit einem festen Protokoll.
 - **Backend läuft per Default im App-Image (Docker)**, damit das PDF auf jedem Rechner wie in Produktion gerendert wird; die aktuellen Quellen aus `backend/` werden hineingemountet. Der erste Lauf baut das Image. Ohne Docker: `E2E_BACKEND=local npm run e2e` (braucht `uv`, ffmpeg und die WeasyPrint-Libs).
 - Ports 8765 (API) und 5180 (Vite), änderbar mit `E2E_API_PORT` / `E2E_WEB_PORT`. Das Headless-Szenario braucht `bash`, `curl` und `jq` (Windows: Git Bash; anderer Pfad per `E2E_BASH`).
 
@@ -301,7 +299,7 @@ npm run e2e           # ca. 3 Minuten; Bericht: npx playwright show-report
 ├─ frontend/             React-PWA (siehe frontend/AGENTS.md)
 ├─ e2e/                  Playwright-End-to-End-Tests
 ├─ docs/                 Vision, Architektur, Roadmaps
-├─ external/WhisperLiveKit   Git-Submodul (Referenz / optionales Self-Hosting)
+├─ asr/                  murmur-asr: eigener Transkriptionsdienst (siehe asr/AGENTS.md, docs/asr.md)
 ├─ Dockerfile            ein Image: Frontend-Build + Backend
 ├─ compose.yaml          app + caddy (+ Profil asr)
 ├─ compose.dev.yaml      Dev-Overrides (Reload)

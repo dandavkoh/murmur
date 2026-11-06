@@ -30,39 +30,24 @@ services:
       - caddy-config:/config
     restart: unless-stopped
 
-  # Optional self-hosted WhisperLiveKit (NVIDIA GPU): docker compose --profile asr up --build
-  # then set WLK_BASE_URL=http://whisperlivekit:8000. Source: Git submodule, not modified.
-  # Same options as the standalone server in docs/whisperlivekit.md.
-  whisperlivekit:
+  # Optional murmur-asr on the Murmur host (NVIDIA GPU): docker compose --profile asr up --build
+  # then set ASR_BASE_URL=http://asr:8000. Config in asr/.env (see asr/.env.example, docs/asr.md).
+  # Usually murmur-asr runs on its own GPU host instead (asr/compose.yaml).
+  asr:
     profiles: ["asr"]
-    build:
-      context: external/WhisperLiveKit
-      dockerfile: Dockerfile
-      args:
-        EXTRAS: cu129,diarization-sortformer  # --diarization uses sortformer, not in the default extras
+    build: asr
     gpus: all
-    command:
-      - --backend
-      - faster-whisper
-      - --backend-policy
-      - localagreement  # default simulstreaming loads the model twice and ran out of GPU memory
-      - --model
-      - medium
-      - --diarization
-      - --diarization-backend
-      - sortformer
-      - --sortformer-max-speakers
-      - "4"
-      - --log-level
-      - INFO  # WLK's default DEBUG logs every recognized token (meeting content)
+    env_file:
+      - path: asr/.env
+        required: false
+    expose:
+      - "8000"
     volumes:
-      - hf-cache:/root/.cache/huggingface/hub
-    environment:
-      HF_TOKEN: ${HF_TOKEN:-}
+      - asr-models:/models
     restart: unless-stopped
 
 volumes:
   murmur-data:
   caddy-data:
   caddy-config:
-  hf-cache:
+  asr-models:

@@ -83,5 +83,5 @@ Flach halten: Ein Modul pro Verantwortung, neue Pakete nur, wenn ein Modul > ~40
   - murmur-asr: `tests/fake_asr.py`
   - LLM: `litellm` mit `mock_response`
   - SMTP: `aiosmtpd`
-- Manuelle Checks gegen die echten Dienste (murmur-asr, LLM, AD) werden in den Roadmap-Notizen dokumentiert.
+- Manuelle Checks gegen die echten Dienste (murmur-asr, LLM, AD) werden in den Roadmap-Notizen dokumentiert. Prüfbefehle für murmur-asr: [docs/asr.md](../docs/asr.md#prüfen).
 - Pflicht-Testarten: Ownership-Matrix, Chunk-Protokoll, Worker-Neustart, Ref-Validierung.

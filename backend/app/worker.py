@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import delete, update
 from sqlmodel import Session, col, select
 
-from app import mail, speakers, storage, summarize, wlk
+from app import asr, mail, speakers, storage, summarize
 from app.config import get_settings
 from app.db import get_engine
 from app.events import broadcaster
@@ -42,16 +42,7 @@ ERROR_MAX_LEN = 500
 FAILED_MESSAGE = "Die Verarbeitung ist fehlgeschlagen. Bitte versuche es erneut."
 SUMMARY_FAILED_MESSAGE = "Das Protokoll konnte nicht erstellt werden. Bitte versuche es erneut."
 NO_SPEECH_MESSAGE = "Im Audio wurde keine Sprache erkannt."
-# WLK sometimes answers a valid session with an empty or cut-off transcript (seen in the backend05
-# spike; the same file works on the next call), so such a result is re-requested right away.
-SUSPECT_RERUNS = 2
-SUSPECT_MIN_DURATION_S = 120  # coverage is only judged on audio at least this long
-SUSPECT_MIN_COVERAGE = 0.5  # segments must span this fraction of the audio length
-# WLK's decoder can stop emitting text while diarization goes on: one segment then spans hours
-# with a single sentence (integration03; speech is ~12 chars/s). Silence is not affected, WLK
-# reports it as separate pause lines.
-STALL_SEGMENT_S = 120
-STALL_MAX_CHARS_PER_S = 1.0
+TRANSCRIBE_SHARE = 0.8  # progress bar: transcription up to here, then speaker detection
 
 
 class JobError(Exception):
@@ -312,7 +303,7 @@ def _audio_files(meeting_id: str) -> list:
         return [storage.part_path(meeting_id, p.idx, storage.ext_for_mime(p.mime)) for p in parts]
 
 
-def _save_transcript(meeting_id: str, result: wlk.Transcript) -> None:
+def _save_transcript(meeting_id: str, result: asr.Transcript) -> None:
     """Replace segments and speakers in one transaction (idempotent for restarts/retries)."""
     with Session(get_engine()) as db:
         db.execute(delete(Segment).where(Segment.meeting_id == meeting_id))  # type: ignore[arg-type]
@@ -346,37 +337,6 @@ def _save_transcript(meeting_id: str, result: wlk.Transcript) -> None:
         db.commit()
 
 
-def _stalled(seg: wlk.Segment) -> bool:
-    length = seg.end_s - seg.start_s
-    return length >= STALL_SEGMENT_S and len(seg.text) / length < STALL_MAX_CHARS_PER_S
-
-
-def _suspicious(result: wlk.Transcript) -> bool:
-    """Empty, mostly uncovered, or holding a segment where WLK stopped producing text."""
-    if not result.segments:
-        return True
-    if any(_stalled(seg) for seg in result.segments):
-        return True
-    spoken = sum(seg.end_s - seg.start_s for seg in result.segments)
-    covered = spoken / result.duration_s if result.duration_s else 1.0
-    return result.duration_s >= SUSPECT_MIN_DURATION_S and covered < SUSPECT_MIN_COVERAGE
-
-
-async def _transcribe_checked(files: list, on_progress: wlk.OnProgress, meeting_id: str):  # noqa: ANN202
-    """Transcribe; re-request an empty/cut-off result, accept a partial one after the last rerun."""
-    for run in range(SUSPECT_RERUNS + 1):
-        result = await wlk.transcribe(files, on_progress)
-        if not _suspicious(result):
-            return result
-        logger.warning(
-            "Meeting %s: suspicious transcript (%d segments for %.0f s), run %d of %d",
-            meeting_id, len(result.segments), result.duration_s, run + 1, SUSPECT_RERUNS + 1,
-        )  # fmt: skip
-    if not result.segments:
-        raise JobError(NO_SPEECH_MESSAGE, "WLK returned no speech")
-    return result  # partial but non-empty: better than failing a meeting that has text
-
-
 @handler(JobKind.transcribe)
 async def transcribe_job(job: JobInfo) -> None:
     files = await asyncio.to_thread(_audio_files, job.meeting_id)
@@ -391,13 +351,19 @@ async def transcribe_job(job: JobInfo) -> None:
     )
     report = ProgressReporter(job.meeting_id)
 
-    async def on_progress(done_s: float, fed_s: float) -> None:
-        # the total is the audio fed so far; it only becomes final when the feed ends
-        await report(
-            done_s / fed_s if fed_s else 0.0, f"Transkribiere {_clock(done_s)} / {_clock(fed_s)}"
-        )
+    async def on_progress(stage: str, done_s: float, total_s: float) -> None:
+        if stage == "queued":
+            await report(0.0, "Warte auf den Transkriptionsdienst")
+        elif stage == "diarize":
+            await report(TRANSCRIBE_SHARE, "Erkenne Sprecher")
+        else:
+            share = done_s / total_s if total_s else 0.0
+            text = f"Transkribiere {_clock(done_s)} / {_clock(total_s)}"
+            await report(share * TRANSCRIBE_SHARE, text)
 
-    result = await _transcribe_checked(files, on_progress, job.meeting_id)
+    result = await asr.transcribe(files, on_progress)
+    if not result.segments:
+        raise JobError(NO_SPEECH_MESSAGE, "murmur-asr returned no speech")
     await asyncio.to_thread(_save_transcript, job.meeting_id, result)
     await set_meeting(
         job.meeting_id,

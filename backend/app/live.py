@@ -1,16 +1,17 @@
 """Live transcript preview (docs/architecture.md §5 point 2) and the stale-recording sweep.
 
-Chunks of a `live` meeting are also forwarded to a WLK `/asr` session (one session per audio part:
-a part is one continuous WebM stream with its header in chunk 0). Results go out as SSE `live`
-events; a snapshot is stored in `meeting.live_snapshot` at most every SNAPSHOT_INTERVAL_S.
+Chunks of a `live` meeting are also forwarded to a murmur-asr `WS /v1/live` session (one session
+per audio part: a part is one continuous WebM stream with its header in chunk 0). Results go out
+as SSE `live` events; a snapshot is stored in `meeting.live_snapshot` at most
+every SNAPSHOT_INTERVAL_S.
 
 The preview is best effort and must NEVER disturb the ingest: `feed()` is synchronous, does no I/O
-and swallows every error; the WLK session runs in its own task. If it fails, the preview is
+and swallows every error; the ASR session runs in its own task. If it fails, the preview is
 `degraded` (logged and reported as a `live` event), the uploaded audio and the final transcript
 (re-transcribed from the stored file) are unaffected.
 
 ponytail: lines of an earlier part are kept as sent, but speaker labels and timestamps restart per
-part (one WLK session each); a part that does not start with seq 0 (e.g. after a server restart)
+part (one ASR session each); a part that does not start with seq 0 (e.g. after a server restart)
 has no preview; when a new part starts, the flush of the previous part is dropped; a session that
 failed or idled out stays dead for the rest of its part (a WebM stream cannot restart without its
 header); REUSE_LIVE_TRANSCRIPT (§5 point 3) is not implemented.
@@ -29,7 +30,7 @@ from typing import Any
 import websockets
 from sqlmodel import Session, col, select
 
-from app import storage, wlk
+from app import asr, storage
 from app.config import get_settings
 from app.db import get_engine
 from app.events import broadcaster
@@ -38,12 +39,12 @@ from app.models import Meeting, MeetingSource, MeetingStatus, utcnow
 logger = logging.getLogger(__name__)
 
 SNAPSHOT_INTERVAL_S = 5.0
-QUEUE_CHUNKS = 200  # backlog towards WLK; a full queue marks the preview degraded
+QUEUE_CHUNKS = 200  # backlog towards murmur-asr; a full queue marks the preview degraded
 MAX_CHUNK_BYTES = 1024 * 1024  # live chunks are seconds of audio; bigger ones are not forwarded
 CONNECT_TIMEOUT_S = 10
 SEND_TIMEOUT_S = 30
-IDLE_TIMEOUT_S = 120  # no chunk for this long: release the WLK session (this part has no preview)
-CLOSE_TIMEOUT_S = 5  # how long a closing session may wait for WLK's final flush
+IDLE_TIMEOUT_S = 120  # no chunk for this long: release the ASR session (this part has no preview)
+CLOSE_TIMEOUT_S = 5  # how long a closing session may wait for the service's final update
 STALE_SWEEP_INTERVAL_S = 600
 NO_AUDIO_MESSAGE = "Die Aufnahme enthielt kein Audio."
 UNREADABLE_AUDIO_MESSAGE = "Die Aufnahme ist nicht lesbar."
@@ -137,13 +138,14 @@ class _Live:
         except Exception:
             logger.exception("Cannot store live snapshot of meeting %s", self.meeting_id)
 
-    # -- WLK session --
+    # -- ASR session --
 
     async def _run(self) -> None:
         settings = get_settings()
         try:
             async with websockets.connect(
-                wlk.ws_url(settings.wlk_base_url, settings.wlk_language),
+                asr.live_url(settings.asr_base_url, settings.asr_language),
+                additional_headers=asr.auth_headers(),
                 max_size=None,
                 ping_interval=None,
                 open_timeout=CONNECT_TIMEOUT_S,
@@ -153,10 +155,12 @@ class _Live:
                 try:
                     await asyncio.wait({send, receive}, return_when=asyncio.FIRST_COMPLETED)
                     if receive.done():
-                        receive.result()  # WLK ended or failed while we were still sending
+                        receive.result()  # the service ended or failed while we sent
                     else:
                         send.result()
-                        with contextlib.suppress(TimeoutError):  # WLK may not answer the flush
+                        with contextlib.suppress(
+                            TimeoutError
+                        ):  # the service may not answer the flush
                             await asyncio.wait_for(receive, CLOSE_TIMEOUT_S)
                 finally:
                     for task in (send, receive):
@@ -164,7 +168,7 @@ class _Live:
                     await asyncio.gather(send, receive, return_exceptions=True)
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # incl. TimeoutError (connect/send), OSError, WlkError
+        except Exception as exc:  # incl. TimeoutError (connect/send), OSError, AsrError
             self._fail(exc)
         finally:
             if self.dirty:  # also when closing: the last state is what a reconnecting client gets
@@ -186,19 +190,19 @@ class _Live:
     async def _receive(self, ws: websockets.ClientConnection) -> None:
         async for raw in ws:
             msg = json.loads(raw)
-            if msg.get("type") == "ready_to_stop":
+            if msg.get("type") == "done":
                 return
-            if msg.get("type") == "error" or msg.get("status") == "error":
-                raise wlk.WlkError(f"WLK error: {msg.get('error')}")
-            if "lines" in msg and not (self.closing or self.failed):
+            if msg.get("type") == "error":
+                raise asr.AsrError(f"murmur-asr error: {msg.get('message')}")
+            if msg.get("type") == "update" and not (self.closing or self.failed):
                 await self._update(msg)
         if not self.closing:
-            raise wlk.WlkError("WLK closed the preview session")
+            raise asr.AsrError("murmur-asr closed the preview session")
 
     async def _update(self, msg: dict[str, Any]) -> None:
-        segments, _ = wlk.normalize(msg["lines"])
+        segments = asr.normalize(msg["segments"])
         self.segments = self.prior + [{"part": self.part, **asdict(s)} for s in segments]
-        self.buffer = (msg.get("buffer_transcription") or "").strip()
+        self.buffer = (msg.get("buffer") or "").strip()
         self._publish()
         if self.dirty and time.monotonic() - self._last_snapshot >= SNAPSHOT_INTERVAL_S:
             await self._save_snapshot()

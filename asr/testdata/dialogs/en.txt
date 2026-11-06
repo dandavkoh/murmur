@@ -1,0 +1,37 @@
+# Meeting pool, English. One contribution per line; lines starting with "~" are short interjections.
+Good morning everyone, I suggest we start right away with the status of the warehouse migration.
+The new shelves have been installed since Monday, but the labels are still missing in hall two.
+When are the labels supposed to arrive? We said last week, didn't we?
+The supplier promised Thursday, I will call them again this afternoon.
+Fine, then we note that Sarah follows up with the supplier and reports back by Friday.
+I have a question about the budget, are the additional forklifts already included?
+No, the two forklifts come out of next year's investment plan.
+That is difficult, because we actually need them in December for the holiday season.
+Then we should think about renting them for three months, that would be much cheaper.
+I can get two quotes for a short term rental by next week.
+On the shift schedule, unfortunately there is still no agreement with the works council.
+What exactly is the issue? Is it about the Saturdays or the late shift?
+Mainly the Saturdays, the works council wants at most two per month.
+That should be doable if we ask the temporary workers from the summer again.
+We decided that at most two Saturdays per month will be scheduled.
+About the software: the new warehouse management system is running quite stable in the test phase.
+There was only one bug when importing the item master data, and it has been fixed.
+How long should the test phase continue before we switch over?
+I would propose two weeks of parallel operation so that we do not lose any stock.
+Agreed, then we switch on the first of December if no new bugs show up until then.
+Who is going to train the colleagues from the night shift?
+I will take care of that, I will run two sessions on Tuesday and Wednesday at ten in the evening.
+It is still open whether we archive the old database or shut it down completely.
+Legally we have to keep the data for ten years, so we archive it.
+Then I will check with IT how much storage we need for that and what it costs.
+Briefly on safety: in October there were two near accidents at loading dock three.
+The lighting there has been broken for weeks, I already reported it twice.
+That cannot stay like this, I will pass the order to facility management today.
+Are there any other topics? Otherwise I suggest we meet again in two weeks.
+Nothing more from my side, thank you all and have a nice day.
+~Yes.
+~Exactly.
+~Right, right.
+~Okay.
+~Sure.
+~Yeah, good.

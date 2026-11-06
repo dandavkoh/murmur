@@ -1,0 +1,37 @@
+# Meeting pool, French. One contribution per line; lines starting with "~" are short interjections.
+Bonjour à tous, je propose que nous commencions directement par l'état du déménagement de l'entrepôt.
+Les nouvelles étagères sont installées depuis lundi, mais les étiquettes manquent encore dans le hall deux.
+Quand les étiquettes doivent-elles être livrées? Nous avions dit la semaine dernière.
+Le fournisseur a promis jeudi, je le rappelle cet après-midi.
+Bien, alors nous notons que Madame Bernard relance le fournisseur et nous informe d'ici vendredi.
+J'ai une question sur le budget, les chariots élévateurs supplémentaires sont-ils déjà inclus?
+Non, les deux chariots élévateurs viennent du plan d'investissement de l'année prochaine.
+C'est difficile, parce que nous en avons besoin dès décembre pour les fêtes.
+Alors il faut réfléchir à une location pour trois mois, ce serait beaucoup moins cher.
+Je peux demander deux devis pour une location courte d'ici la semaine prochaine.
+Pour le planning des équipes, il n'y a malheureusement pas encore d'accord avec le comité d'entreprise.
+Quel est exactement le point de désaccord? Les samedis ou l'équipe du soir?
+Surtout les samedis, le comité veut au maximum deux par mois.
+Cela devrait être faisable si nous redemandons les intérimaires de l'été.
+Nous avons décidé de planifier au maximum deux samedis par mois.
+Côté logiciel, le nouveau système de gestion de l'entrepôt fonctionne de manière assez stable en phase de test.
+Il y a eu seulement une erreur lors de l'import des données articles, elle est corrigée depuis.
+Combien de temps la phase de test doit-elle encore durer avant la bascule?
+Je propose deux semaines de fonctionnement en parallèle pour ne perdre aucun stock.
+D'accord, bascule le premier décembre si aucune nouvelle erreur n'apparaît d'ici là.
+Qui va former les collègues de l'équipe de nuit?
+Je m'en occupe, je fais deux sessions mardi et mercredi à vingt-deux heures.
+Il reste à décider si nous archivons l'ancienne base de données ou si nous l'arrêtons complètement.
+Légalement nous devons conserver les données dix ans, donc nous archivons.
+Alors je vois avec l'informatique combien d'espace il nous faut et ce que cela coûte.
+Rapidement sur la sécurité: en octobre il y a eu deux presque accidents au quai numéro trois.
+L'éclairage y est en panne depuis des semaines, je l'ai déjà signalé deux fois.
+Cela ne peut pas rester comme ça, je transmets la demande aux services techniques aujourd'hui.
+Y a-t-il d'autres sujets? Sinon je propose que nous nous revoyions dans deux semaines.
+Rien de plus de mon côté, merci à tous et bonne journée.
+~Oui.
+~Exactement.
+~Mhm, c'est vrai.
+~D'accord.
+~Voilà.
+~Oui, très bien.

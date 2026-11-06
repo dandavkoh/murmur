@@ -1,10 +1,10 @@
-"""Live preview: events from the fake WLK, throttled snapshot, and ingest immune to WLK failures."""
+"""Live preview: fake murmur-asr events, throttled snapshot, ingest immune to its failures."""
 
 import asyncio
 
 import pytest
 from conftest import login
-from fake_wlk import FakeWLK, run_fake_wlk
+from fake_asr import FakeASR, run_fake_asr
 from sqlmodel import Session, select
 
 from app import live
@@ -18,13 +18,13 @@ CHUNK = b"\x1aE\xdf\xa3 fake webm"
 
 @pytest.fixture
 def fake():
-    f = FakeWLK()
-    with run_fake_wlk(f) as url:
+    f = FakeASR()
+    with run_fake_asr(f) as url:
         settings = get_settings()
-        old = settings.wlk_base_url
-        settings.wlk_base_url = url
+        old = settings.asr_base_url
+        settings.asr_base_url = url
         yield f
-        settings.wlk_base_url = old
+        settings.asr_base_url = old
     live._sessions.clear()
     live._tasks.clear()
 
@@ -55,7 +55,7 @@ async def next_live(queue: asyncio.Queue) -> dict:
 async def test_live_events_and_throttled_snapshot(fake, live_id):
     fake.grow = True
     with broadcaster.subscribe(live_id) as queue:
-        for seq in range(4):  # frame 2 adds only the silence line: no new event
+        for seq in range(4):  # frame 2 adds only an empty segment: no new event
             live.feed(live_id, 0, seq, CHUNK)
         events = [await next_live(queue) for _ in range(3)]
 
@@ -74,6 +74,10 @@ async def test_snapshot_is_replayed_to_a_new_sse_client(fake, live_id):
     with broadcaster.subscribe(live_id) as queue:
         live.feed(live_id, 0, 0, CHUNK)
         await next_live(queue)
+    for _ in range(50):  # the snapshot is written in a thread right after the event
+        if snapshot(live_id):
+            break
+        await asyncio.sleep(0.05)
     stream = event_stream(live_id)
     await anext(stream)  # status
     assert "event: live" in await asyncio.wait_for(anext(stream), 1)
@@ -81,7 +85,7 @@ async def test_snapshot_is_replayed_to_a_new_sse_client(fake, live_id):
     live.close(live_id)
 
 
-async def test_wlk_error_marks_preview_degraded(fake, live_id):
+async def test_asr_error_marks_preview_degraded(fake, live_id):
     fake.fail = True
     with broadcaster.subscribe(live_id) as queue:
         live.feed(live_id, 0, 0, CHUNK)
@@ -92,8 +96,8 @@ async def test_wlk_error_marks_preview_degraded(fake, live_id):
     live.close(live_id)
 
 
-async def test_unreachable_wlk_marks_preview_degraded(live_id, monkeypatch):
-    monkeypatch.setattr(get_settings(), "wlk_base_url", "http://127.0.0.1:9")
+async def test_unreachable_asr_marks_preview_degraded(live_id, monkeypatch):
+    monkeypatch.setattr(get_settings(), "asr_base_url", "http://127.0.0.1:9")
     with broadcaster.subscribe(live_id) as queue:
         live.feed(live_id, 0, 0, CHUNK)
         event = await next_live(queue)
@@ -108,7 +112,7 @@ async def test_idle_session_is_released(fake, live_id, monkeypatch):
         live.feed(live_id, 0, 0, CHUNK)
         assert (await next_live(queue))["state"] == "ok"
         assert (await next_live(queue))["state"] == "degraded"
-    await asyncio.wait_for(live._sessions[live_id].task, 5)  # session ended, WLK released
+    await asyncio.wait_for(live._sessions[live_id].task, 5)  # session ended, service released
     live.close(live_id)
 
 
@@ -132,8 +136,8 @@ async def test_new_part_opens_a_new_session_and_keeps_earlier_text(fake, live_id
     live.close(live_id)
 
 
-def test_ingest_continues_when_wlk_is_down(client, live_id, monkeypatch):
-    monkeypatch.setattr(get_settings(), "wlk_base_url", "http://127.0.0.1:9")
+def test_ingest_continues_when_asr_is_down(client, live_id, monkeypatch):
+    monkeypatch.setattr(get_settings(), "asr_base_url", "http://127.0.0.1:9")
     for seq in range(3):
         r = client.put(f"/api/meetings/{live_id}/parts/0/chunks/{seq}", content=CHUNK)
         assert (r.status_code, r.json()) == (200, {"next_seq": seq + 1})

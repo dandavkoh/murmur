@@ -33,7 +33,7 @@ export default defineConfig({
   projects: [{ name: "mobile-chromium" }],
   webServer: [
     {
-      // fake WLK + backend (AUTH_MODE=dev, mocked LLM) on a fresh, empty data directory
+      // fake murmur-asr + backend (AUTH_MODE=dev, mocked LLM) on a fresh, empty data directory
       command: "node start-backend.js",
       env: { E2E_API_PORT: API_PORT },
       url: `http://127.0.0.1:${API_PORT}/api/health`,

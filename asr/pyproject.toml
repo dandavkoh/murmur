@@ -1,0 +1,48 @@
+[project]
+name = "murmur-asr"
+version = "0.1.0"
+description = "murmur-asr: batch transcription with speakers for Murmur (faster-whisper + pyannote)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "numpy",
+    "pydantic-settings",
+    "uvicorn",
+    "websockets>=17.4",
+]
+
+[dependency-groups]
+# Models; only the image installs them. Tests run with fake models and need no GPU.
+gpu = [
+    "faster-whisper==1.2.1",
+    "pyannote-audio==4.0.7",
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+    "torchcodec==0.7.0",
+]
+dev = [
+    "httpx",
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S311", "ASYNC110"]
+"testdata/**" = ["S101", "S310", "S603", "S607", "S311", "E501", "B905"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]

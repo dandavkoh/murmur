@@ -2,12 +2,12 @@
 
 Diese Anleitung bringt Murmur auf deinem Rechner zum Laufen, mit Live-Reload für Server und App, und zeigt, wie du mit dem Smartphone echte Aufnahmen testest. Für den Betrieb auf einem Server siehe [deployment.md](deployment.md).
 
-WhisperLiveKit und das LLM laufen bereits im Firmennetz (`mai`, `mai01`). Lokal startest du nur Murmur selbst.
+Der Transkriptionsdienst murmur-asr und das LLM laufen bereits im Firmennetz (`mai`, `mai01`). Lokal startest du nur Murmur selbst.
 
 ## 1. Einmalig vorbereiten
 
 ```bash
-git -c core.longpaths=true clone --recurse-submodules <repo-url> murmur
+git clone <repo-url> murmur
 cd murmur
 cp .env.example .env
 ```
@@ -21,8 +21,7 @@ SESSION_SECRET=<Ausgabe von: python -c "import secrets; print(secrets.token_urls
 ```
 
 - `AUTH_MODE=dev` umgeht das AD: Anmeldung mit `alice`/`alice`. Mit `AUTH_MODE=ldap` und `LDAP_APP_PASSWORD` geht im Firmennetz auch der echte Windows-Login.
-- `WLK_BASE_URL` und `LLM_*` stehen in `.env.example` schon auf den Firmenservern.
-- `core.longpaths=true` braucht es nur unter Windows (tief verschachteltes Untermodul in WhisperLiveKit).
+- `ASR_BASE_URL` und `LLM_*` stehen in `.env.example` schon auf den Firmenservern. Den Dienst selbst betreiben: [asr.md](asr.md).
 
 Danach entscheidest du dich für **Docker** (Abschnitt 2, nichts außer Docker nötig) oder **ohne Docker** (Abschnitt 3, schnellster Reload, Debugger in VS Code).
 
@@ -152,7 +151,7 @@ Hinweise:
 |---|---|
 | `port is already allocated` / Port belegt | Anderen Port wählen (Abschnitt 2 bzw. 3), `docker ps` zeigt, wer ihn belegt. |
 | Login schlägt fehl | `AUTH_MODE=dev` und `DEV_USERS` in `.env` prüfen; bei `ldap` ist das Firmennetz nötig. |
-| Meeting bleibt bei „Transkription“ stehen | `http://localhost:8000/api/health?deep=1`: `wlk` und `llm` müssen `ok` sein, sonst VPN/Firmennetz prüfen. |
+| Meeting bleibt bei „Transkription“ stehen | `http://localhost:8000/api/health?deep=1`: `asr` und `llm` müssen `ok` sein, sonst VPN/Firmennetz prüfen. |
 | Handy: Mikrofon-Button tut nichts | Seite läuft nicht über `https://` oder die Zertifikatswarnung wurde nicht bestätigt. |
 | Handy erreicht den Rechner nicht | Firewall-Regel für 5173, gleiches WLAN, Gäste-WLAN trennt Geräte oft voneinander. |
 | Frontend-Änderung kommt im Docker nicht an | Container neu starten; `CHOKIDAR_USEPOLLING` muss in `compose.dev.yaml` gesetzt sein. |

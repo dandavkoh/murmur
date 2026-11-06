@@ -69,11 +69,11 @@ def test_live_url():
 def test_wlk_variables_are_read_as_aliases(monkeypatch):
     monkeypatch.setenv("WLK_BASE_URL", "http://old:9020")
     monkeypatch.setenv("WLK_LANGUAGE", "de")
-    s = Settings()  # type: ignore[call-arg]
+    s = Settings(_env_file=None)  # type: ignore[call-arg]  # a local .env must not interfere
     assert (s.asr_base_url, s.asr_language) == ("http://old:9020", "de")
 
     monkeypatch.setenv("ASR_BASE_URL", "http://new:9022")
-    assert Settings().asr_base_url == "http://new:9022"  # type: ignore[call-arg]
+    assert Settings(_env_file=None).asr_base_url == "http://new:9022"  # type: ignore[call-arg]
 
 
 def test_asr_in_env_file_beats_wlk_in_environment(monkeypatch, tmp_path):

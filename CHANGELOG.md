@@ -2,7 +2,7 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die REST-API (`/api`, OpenAPI unter `/docs`) ist öffentlicher Vertrag: Breaking Changes nur mit neuer Major-Version und Eintrag in [architecture.md §14](docs/architecture.md#14-entscheidungen-log).
 
-## [Unreleased]
+## [2.0.0] – 2026-11-06
 
 ### Geändert
 
@@ -14,6 +14,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ### Entfernt
 
 - WhisperLiveKit: Git-Submodul `external/WhisperLiveKit`, `docs/whisperlivekit.md`, gedrosselte Einspeisung, Rückstau-Bremse und Neuanforderung verdächtiger Transkripte. Klonen braucht kein `--recurse-submodules` mehr.
+
+### Bekannte Grenzen
+
+- Qualität nachgewiesen mit synthetischen Testmeetings (de/en/fr, 2–8 Sprecher); die Prüfung mit echten Meetings und am Handy folgt nach dem Release.
+- Zwei sehr ähnliche Stimmen können als ein Sprecher erkannt werden.
 
 ## [1.0.0] – 2026-11-05
 

@@ -116,24 +116,25 @@ Modelle liegen in einem Volume (`/models`), nicht im Image.
 **Status:** ⬜
 **Ziel:** Belegen, dass faster-whisper + pyannote offline mindestens so gut ist wie WLK/Sortformer und mehr als 4 Sprecher trennt, bevor Code für den Dienst entsteht. **Entscheidungspunkt:** Ergebnis schlechter → Abbruch, WLK bleibt.
 
-- [ ] Wegwerf-Skript unter `asr/spike/` (wird in asr02 gelöscht, nur `tts8.ps1` bleibt als Fixture-Generator), ausgeführt in einem Container auf `mai`: faster-whisper `medium` + pyannote, Ausgabe im Segmentformat oben
+- [ ] Wegwerf-Skript unter `asr/spike/` (wird in asr02 komplett gelöscht; `asr/testdata/` bleibt), ausgeführt in einem Container auf `mai`: faster-whisper `medium` + pyannote, Ausgabe im Segmentformat oben
 - [ ] pyannote-Version und Pipeline festlegen (`speaker-diarization-3.1` vs. aktueller Nachfolger): Lizenz, gated/Token, Abhängigkeiten (Torch-Version, Python-Version), Sicherheitshinweise
-- [ ] Testdateien:
-  - `backend/tests/fixtures/tts_meeting.ogg` (2 Sprecher)
-  - synthetische 8-Sprecher-Datei: Generator liegt bereits unter `asr/spike/tts8.ps1` (Windows-TTS + ffmpeg, erzeugt `meeting8.ogg` + `truth.txt`, beide gitignored)
-  - **echte Aufnahme mit 5–8 Personen** (vom Nutzer; bleibt auf `mai`, nicht ins Repo)
-  - lange Datei 1–3 h (echte Langzeitaufnahme aus integration03, falls vorhanden)
-  - je eine Aufnahme auf **Englisch und Französisch** (≥ 2 Sprecher; gemeinfreie Sprachaufnahmen oder vom Nutzer), dazu eine Datei mit 20 s Stille/Rauschen vor dem ersten Wort
+- [ ] **Testdaten (es gibt keine echten Meeting-Aufnahmen; alles wird erzeugt, der Agent besorgt es selbst):**
+  - Generator `asr/testdata/make_meeting.py`: Dialog-Skript (Sprache, Sprecher, Text) → Audio + Wahrheitsdatei (`truth.json`: Sprecher, Start, Ende, Text je Beitrag). Stimmen per **lokalem Open-Source-TTS** (z. B. Piper mit frei verfügbaren Stimmen für de/en/fr, Mehrsprecher-Modelle für viele unterscheidbare Stimmen; Stimmen werden auf `mai` oder lokal geladen, kein Cloud-TTS). Ersetzt `asr/spike/tts8.ps1` (nur 3 deutsche Windows-Stimmen, tonhöhenverschoben).
+  - Realismus: Raumhall und Hintergrundrauschen (ffmpeg), unterschiedliche Lautstärken, kurze Überlappungen und Zwischenrufe („ja“, „genau“), Pausen, ein Sprecher kommt nach langer Pause wieder.
+  - Szenarien: 2, 4, 6 und 8 Sprecher je auf **Deutsch, Englisch, Französisch**; je eine Datei mit 20 s Stille/Rauschen vor dem ersten Wort; eine **lange Datei (1–3 h)** aus wiederholten, gemischten Beiträgen mit wiederkehrenden Sprechern
+  - echte Stimmen, so weit vorhanden: `backend/tests/fixtures/tts_meeting.ogg` (2 Sprecher, de) und `sample_speech.wav` aus dem Download-Ordner des Nutzers (29,5 s, englischer Dialog, 2 Sprecher; nicht ins Repo, Lizenz ungeklärt)
+  - Audio wird nicht committet (gitignored), nur Generator und Dialog-Skripte
+- [ ] Auswertung automatisch gegen `truth.json` (kein Abhören nötig): erkannte Sprecheranzahl, Anteil der Wörter beim richtigen Sprecher (beste Zuordnung Label ↔ Sprecher), Wortfehlerrate grob, erkannte Sprache. Skript `asr/testdata/score.py`, wird in asr02–asr04 weiterverwendet
 - [ ] Spracherkennung: `auto` liefert bei allen Dateien die richtige Sprache und keinen übersetzten Text, auch mit stillem Anfang; Vergleich mit WLK auf denselben Dateien; Modellgröße `medium` vs. `large-v3-turbo` für Englisch/Französisch
-- [ ] Vergleich gegen WLK/Sortformer (Port 9020, nur lesend benutzen): erkannte Sprecher, Sprecherwechsel stichprobenartig gegen das Gehörte, Textmenge, Laufzeit, GPU-Spitze (`nvidia-smi`, neben den anderen Diensten auf `mai`), RAM
+- [ ] Vergleich gegen WLK/Sortformer (Port 9020, nur lesend benutzen) mit demselben Score: Sprecher, Wortzuordnung, Textmenge, Laufzeit, GPU-Spitze (`nvidia-smi`, neben den anderen Diensten auf `mai`), RAM
 - [ ] `max_speakers` 4 vs. 8 vs. automatisch auf denselben Dateien
 - [ ] Live-Machbarkeit: VAD-Äußerungen aus einer Datei, Embedding + Online-Clustering, Latenz pro Äußerung, Trefferquote der Live-Labels
 - [ ] Image-Größe des Spike-Containers notieren
 
-**Akzeptanz:** Tabelle mit Messwerten in „Notizen“. Bei echten Aufnahmen werden ≥ 5 Sprecher getrennt, ohne Textverlust gegenüber WLK, und bei ≤ 4 Personen ist das Ergebnis nicht schlechter als Sortformer. Deutsch, Englisch und Französisch werden mit `auto` richtig erkannt, auch mit stillem Anfang. GPU-Spitze passt neben die übrigen Dienste auf `mai`. Entscheidung (weiter/abbrechen) mit Begründung in architecture.md §14.
+**Akzeptanz:** Tabelle mit Messwerten in „Notizen“. In den 6- und 8-Sprecher-Szenarien werden ≥ 5 Sprecher getrennt, ohne Textverlust gegenüber WLK, und bei ≤ 4 Sprechern ist das Ergebnis nicht schlechter als Sortformer. Deutsch, Englisch und Französisch werden mit `auto` richtig erkannt, auch mit stillem Anfang. GPU-Spitze passt neben die übrigen Dienste auf `mai`. Entscheidung (weiter/abbrechen) mit Begründung in architecture.md §14.
 
 **Notizen:**
-- Ausgangslage 6.11.2026: synthetische 8-Sprecher-Datei (3 Windows-OneCore-Stimmen Hedda/Katja/Stefan, per ffmpeg `asetrate` tonhöhenverschoben, 21 Redebeiträge, 2,5 min). Sortformer: 4 Labels. diart in WLK: unbrauchbar. GPU auf `mai`: RTX 3080 mit 10 GB, ~4,5 GB belegt (WLK + anderer Dienst). Ein HF-Token liegt auf `mai` in `/root/code/WhisperLiveKit/.env.diart` (vom diart-Test, kann wiederverwendet werden).
+- Ausgangslage 6.11.2026: synthetische 8-Sprecher-Datei (3 Windows-OneCore-Stimmen Hedda/Katja/Stefan, per ffmpeg `asetrate` tonhöhenverschoben, 21 Redebeiträge, 2,5 min). Sortformer: 4 Labels. diart in WLK: unbrauchbar. GPU auf `mai`: RTX 3080 mit 10 GB, ~4,5 GB belegt (WLK + anderer Dienst). **Grenze synthetischer Daten:** TTS-Stimmen sind sauberer und gleichmäßiger als echte Menschen in einem Raum. Der Spike beweist Funktion und Größenordnung, nicht die Qualität im Alltag; die prüft erst der Parallelbetrieb in asr05 mit echten Meetings, bevor WLK gelöscht wird. Ein HF-Token liegt auf `mai` in `/root/code/WhisperLiveKit/.env.diart` (vom diart-Test, kann wiederverwendet werden).
 
 ---
 
@@ -207,7 +208,7 @@ Modelle liegen in einem Volume (`/models`), nicht im Image.
 - [ ] Submodul `external/WhisperLiveKit` entfernen (`.gitmodules`, AGENTS.md-Regel, README-Klonhinweis `--recurse-submodules`/`core.longpaths` prüfen)
 - [ ] `docs/whisperlivekit.md` durch `docs/asr.md` ersetzen: Einrichtung auf eigenem GPU-Host, HF-Token, Hardware-Empfehlung mit Messwerten aus asr01–asr03, `ASR_MAX_SPEAKERS`, Prüfen, Aktualisieren, Fehlersuche
 - [ ] README, `docs/development.md`, `docs/deployment.md`, `scripts/smoke.sh`, AGENTS.md (Root und backend: „Externe Dienste“, Befehle, Testregeln) aktualisieren; `CHANGELOG.md`-Eintrag
-- [ ] Produktiv-Murmur auf `mai:9022` umgestellt; eine Woche Parallelbetrieb mit echten Meetings, danach Nutzerfreigabe
+- [ ] Produktiv-Murmur auf `mai:9022` umgestellt; eine Woche Parallelbetrieb mit echten Meetings. **Das ist der erste Test mit echten Aufnahmen:** Ein Skript schickt das gespeicherte Audio echter Meetings zusätzlich an WLK (9020) und vergleicht beide Ergebnisse (Sprecheranzahl, Textmenge, Sprache, Stichproben-Abschnitte für den Nutzer). Danach Nutzerfreigabe
 - [ ] Nach Nutzerfreigabe WLK auf `mai` vollständig löschen: Container `whisperlivekit` und `whisperlivekit-diart`, Images `whisperlivekit:*`, Volumes, `/root/code/WhisperLiveKit` (inkl. `compose.mai.yml`, `compose.diart.yml`, `.env.diart` mit HF-Token – den Token vorher nach `asr/.env` übernehmen). Vorher die Befehle zeigen und auf ausdrückliches Okay warten
 
 **Akzeptanz:** `grep -ri whisperlivekit` findet nur noch historische Einträge (architecture.md §14, CHANGELOG, Roadmap-Notizen); frischer Klon ohne Submodule startet; Nutzer hat die Umstellung freigegeben.

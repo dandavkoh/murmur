@@ -404,7 +404,7 @@ Lies zuerst docs/roadmap-asr.md komplett (Warum, Zielbild, asr01) und docs/whisp
 Das ist ein Spike, kein Produktcode:
 - Recherchiere zuerst den aktuellen Stand von pyannote.audio (Pipeline, Lizenz, gated Modelle, Torch-/Python-Kompatibilität) und faster-whisper. Entscheide die Pipeline mit Begründung.
 - Baue auf mai einen Wegwerf-Container (eigenes Compose-Projekt, nicht in /root/code/WhisperLiveKit ändern außer lesen; den HF-Token aus .env.diart darfst du wiederverwenden, gib ihn nie aus).
-- Erzeuge die 8-Sprecher-Datei mit asr/spike/tts8.ps1. Frag mich nach einer echten Aufnahme mit 5–8 Personen und nach einer Langzeitaufnahme, bevor du die Messung abschließt.
+- Es gibt keine echten Meeting-Aufnahmen. Erzeuge alle Testdaten selbst mit lokalem Open-Source-TTS (z. B. Piper) und baue Generator und Auswertung wie in der Roadmap beschrieben (asr/testdata/make_meeting.py, score.py, Wahrheitsdatei, Hall/Rauschen/Überlappungen, de/en/fr, 2–8 Sprecher, eine 1–3-h-Datei). Echte Stimmen nur: backend/tests/fixtures/tts_meeting.ogg und C:\Users\dkohsyk\Downloads\sample_speech.wav (englischer Dialog, nicht committen).
 - Miss gegen WLK/Sortformer auf Port 9020 (nur Anfragen, keine Änderungen): Sprecher, Sprecherwechsel, Textmenge, Laufzeit, GPU-Spitze, RAM, mit max_speakers 4/8/auto.
 - Prüfe die Spracherkennung mit deutschen, englischen und französischen Aufnahmen, auch mit 20 s Stille am Anfang: richtige Sprache, kein übersetzter Text. Prüfe die Live-Machbarkeit (VAD + Embedding + Online-Clustering).
 - Ergebnis als Tabelle in die Roadmap-Notizen, Entscheidung weiter/abbrechen in architecture.md §14. Zeig mir das Ergebnis, bevor du die Phase abschließt.
@@ -423,7 +423,7 @@ Besonders wichtig:
 - asr/ ist ein eigenständiges uv-Projekt mit eigenem Dockerfile und compose.yaml. Lege asr/AGENTS.md an (Stack, Befehle, Regeln analog backend/AGENTS.md: Englisch im Code, Konfiguration nur in config.py, keine Transkriptinhalte auf INFO, Subprozesse nie über eine Shell).
 - Wort→Sprecher-Zuordnung und Segmentbildung sind reine Funktionen mit gründlichen Unit-Tests. API-Tests laufen mit Fake-Modellen ohne GPU.
 - Client-Disconnect bricht den Job ab, Temp-Dateien werden immer gelöscht, ein GPU-Job zur Zeit.
-- Lösche den Spike-Code unter asr/spike/ außer tts8.ps1.
+- Lösche asr/spike/ komplett; asr/testdata/ (Generator, Auswertung) bleibt und prüft das Deployment.
 
 Deploye auf mai:9022 und prüfe mit curl gegen tts_meeting.ogg, die 8-Sprecher-Datei und eine ≥ 1-h-Datei (Laufzeit, GPU-Spitze, Image-Größe). Aktualisiere die Roadmap und committe mit der Message "asr02: murmur-asr batch transcription".
 ```
@@ -470,6 +470,7 @@ Besonders wichtig:
 - Compose-Profil asr baut asr/ statt des Submoduls. Entferne das Submodul external/WhisperLiveKit sauber (.gitmodules, git rm, Hinweise in README/AGENTS.md).
 - docs/whisperlivekit.md wird durch docs/asr.md ersetzt, mit Messwerten aus den Vorphasen. README, docs/development.md, docs/deployment.md, scripts/smoke.sh, AGENTS.md (Root und backend) und CHANGELOG.md aktualisieren.
 - Prüfe einen frischen Klon ohne Submodule mit docker compose up --build.
+- Der Parallelbetrieb ist der erste Test mit echten Aufnahmen: Schreib ein Skript, das gespeicherte echte Meetings zusätzlich durch WLK (9020) schickt und beide Ergebnisse vergleicht, und gib mir Stichproben zum Gegenhören.
 - Ziel ist, WLK vollständig zu löschen, im Repo und auf mai. Die Umstellung des Produktivbetriebs und das Löschen auf mai (Container, Images, Volumes, /root/code/WhisperLiveKit) machst du erst nach meiner ausdrücklichen Freigabe nach einer Woche Parallelbetrieb. Zeig mir vorher die Befehle.
 
 Aktualisiere die Roadmap und committe mit der Message "asr05: murmur-asr is the default, remove WhisperLiveKit".

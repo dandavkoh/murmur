@@ -317,7 +317,7 @@ Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Tes
   - Im Leerlauf belegt murmur-asr 2,3 GB (Modelle geladen).
   - RAM-Spitze des Containers 8,9 GB.
 - **Image `murmur-asr:latest`: 13 GB auf der Platte, 4,5 GB komprimiert** (WLK mit Sortformer 23,3 / 8,4 GB). Fast alles davon sind die CUDA-Bibliotheken der torch-Wheels.
-- Aufräumen: Das Spike-Image `murmur-asr-spike:asr01` (13 GB), das Volume `murmur-asr-spike_models` und `/root/murmur-asr-spike` liegen noch auf `mai`. Sie werden nicht mehr gebraucht; gelöscht wird nach Okay des Nutzers.
+- Aufräumen: Spike-Image `murmur-asr-spike:asr01` (13 GB), Volume `murmur-asr-spike_models` und `/root/murmur-asr-spike` auf `mai` nach Okay des Nutzers gelöscht (6.11.2026).
 
 ---
 

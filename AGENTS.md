@@ -1,6 +1,6 @@
 # AGENTS.md – Murmur
 
-Leitfaden für KI-Agenten (und Menschen) in diesem Repository. Ergänzende Regeln: [backend/AGENTS.md](backend/AGENTS.md), [frontend/AGENTS.md](frontend/AGENTS.md).
+Leitfaden für KI-Agenten (und Menschen) in diesem Repository. Ergänzende Regeln: [backend/AGENTS.md](backend/AGENTS.md), [frontend/AGENTS.md](frontend/AGENTS.md), [asr/AGENTS.md](asr/AGENTS.md).
 
 ## Worum es geht
 

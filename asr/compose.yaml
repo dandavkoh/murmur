@@ -1,0 +1,17 @@
+# murmur-asr on a GPU host (mai): `docker compose up -d --build` in asr/. Port 9022 -> 8000.
+name: murmur-asr
+services:
+  asr:
+    build: .
+    image: murmur-asr:latest
+    restart: unless-stopped
+    gpus: all
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "9022:8000"
+    volumes:
+      - models:/models
+volumes:
+  models:

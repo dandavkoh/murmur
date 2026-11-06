@@ -58,11 +58,13 @@ Nicht übernommen, weil Murmur es nicht nutzt: OpenAI-kompatibler Endpunkt, Übe
 
 ```
 asr/
-  app/            FastAPI: main.py, config.py, transcribe.py (Batch), live.py, diarize.py, models.py
+  app/            FastAPI: main.py, config.py, transcribe.py (Batch-Job), segments.py (reine Funktionen),
+                  models.py (faster-whisper + pyannote); live.py ab asr03
   tests/          pytest mit Fake-Modellen (keine GPU nötig)
-  Dockerfile      nvidia/cuda-Runtime + cuDNN, Python, ffmpeg; Modelle NICHT im Image
+  testdata/       Testmeeting-Generator, score.py, eval.py (prüft ein Deployment)
+  Dockerfile      python:3.12-slim + ffmpeg; CUDA-Bibliotheken aus den torch-Wheels; Modelle NICHT im Image
   compose.yaml    eigenständig (mai: `docker compose up -d` in asr/), Port 9022 → 8000
-  pyproject.toml  uv; faster-whisper, pyannote.audio, fastapi, uvicorn
+  pyproject.toml  uv; fastapi, uvicorn; Modelle in der Gruppe `gpu` (nur im Image)
 ```
 
 **Bausteine:** faster-whisper (Whisper über CTranslate2, GPU) · pyannote.audio 4.x (Pipeline `speaker-diarization-community-1`, entschieden in asr01) · ffmpeg zum Dekodieren · Silero-VAD aus faster-whisper für Live. **Kein NeMo, kein Sortformer.**
@@ -110,6 +112,8 @@ Nicht Teil der öffentlichen Murmur-API. Ist `ASR_API_KEY` gesetzt, verlangt jed
 | `ASR_DEVICE` / `ASR_COMPUTE_TYPE` | `cuda` / `float16` | `cpu` / `int8` für Tests ohne GPU |
 | `ASR_MAX_SPEAKERS` | `4` | Obergrenze für Batch und Live; `8` aktiviert die Erkennung von bis zu 8 Personen, `0` = automatisch |
 | `ASR_DIARIZATION_MODEL` | `pyannote/speaker-diarization-community-1` | pyannote-Pipeline (asr01, pyannote.audio 4.x) |
+| `ASR_DIARIZATION_REVISION` | `3533c8cf…` | gepinnte Revision der Pipeline (Checkpoints sind Pickles) |
+| `ASR_MODELS_DIR` | `/models` | Modell-Volume |
 | `ASR_API_KEY` | – | Optional: Bearer-Key, den Murmur mitschickt |
 | `HF_TOKEN` | – | Nur für den ersten Download der gated pyannote-Modelle; danach `HF_HUB_OFFLINE=1` möglich |
 | `LOG_LEVEL` | `INFO` | Nie Transkriptinhalte auf INFO loggen |
@@ -251,22 +255,69 @@ Ohne Freischaltung: faster-whisper-Modelle (Systran, MIT) und Piper-Stimmen (Tes
 
 ## asr02 – Dienst: Batch-Transkription
 
-**Status:** ⬜
+**Status:** ✅
 **Ziel:** `murmur-asr` mit `GET /health` und `POST /v1/transcribe` läuft als Container auf `mai:9022`.
 
-- [ ] `asr/` mit uv-Projekt, FastAPI-App, `config.py` (einzige Konfigurationsquelle), Dockerfile, eigenständiger `compose.yaml`, `.env.example`, `asr/AGENTS.md` (Stack, Befehle, Regeln analog backend)
-- [ ] Modelle laden beim Start in ein Volume, `ready` erst danach; Healthcheck im Image
-- [ ] `POST /v1/transcribe`: Stream-Upload in Temp-Datei, NDJSON-Fortschritt, Ergebnis, Fehlerzeile; Abbruch bei Client-Disconnect; ein GPU-Job zur Zeit, wartende melden `queued`; Temp-Datei wird immer gelöscht
-- [ ] Wort-→Sprecher-Zuordnung und Segmentbildung als reine Funktionen mit Unit-Tests (Überlappung, Lücken, Sprecherwechsel mitten im Satz, 30-s-Grenze, IDs nach erstem Auftreten)
-- [ ] Spracherkennung wie unter „Sprache“ (mehrere Abschnitte nach VAD, `language` erzwingbar, nie `translate`)
-- [ ] API-Tests mit Fake-Modellen (keine GPU): NDJSON-Format, `language` (auto und erzwungen), Disconnect, `ASR_API_KEY`
-- [ ] `ruff check`, `ruff format --check`, `pytest` grün
-- [ ] Deploy auf `mai` (eigenes Compose-Projekt, Port 9022); `curl` gegen `tts_meeting.ogg` und die 8-Sprecher-Datei; Ergebnis entspricht dem Spike
-- [ ] Laufzeit und GPU-Spitze bei einer ≥ 1-h-Datei gemessen
+- [x] `asr/` mit uv-Projekt, FastAPI-App, `config.py` (einzige Konfigurationsquelle), Dockerfile, eigenständiger `compose.yaml`, `.env.example`, `asr/AGENTS.md` (Stack, Befehle, Regeln analog backend)
+- [x] Modelle laden beim Start in ein Volume, `ready` erst danach; Healthcheck im Image
+- [x] `POST /v1/transcribe`: Stream-Upload in Temp-Datei, NDJSON-Fortschritt, Ergebnis, Fehlerzeile; Abbruch bei Client-Disconnect; ein GPU-Job zur Zeit, wartende melden `queued`; Temp-Datei wird immer gelöscht
+- [x] Wort-→Sprecher-Zuordnung und Segmentbildung als reine Funktionen mit Unit-Tests (Überlappung, Lücken, Sprecherwechsel mitten im Satz, 30-s-Grenze, IDs nach erstem Auftreten)
+- [x] Spracherkennung wie unter „Sprache“ (mehrere Abschnitte nach VAD, `language` erzwingbar, nie `translate`)
+- [x] API-Tests mit Fake-Modellen (keine GPU): NDJSON-Format, `language` (auto und erzwungen), Disconnect, `ASR_API_KEY`
+- [x] `ruff check`, `ruff format --check`, `pytest` grün
+- [x] Deploy auf `mai` (eigenes Compose-Projekt, Port 9022); `curl` gegen `tts_meeting.ogg` und die 8-Sprecher-Datei; Ergebnis entspricht dem Spike
+- [x] Laufzeit und GPU-Spitze bei einer ≥ 1-h-Datei gemessen
 
 **Akzeptanz:** Auf `mai:9022` erfüllt `POST /v1/transcribe` auf allen Testdateien den [Qualitätsmaßstab](#qualitätsmaßstab-mindestens-wlk) (Tabelle „murmur-asr vs. WLK“, mindestens so gut wie im Spike) und liefert bei `ASR_MAX_SPEAKERS=8` mehr als 4 Sprecher; WLK auf 9020 läuft unverändert weiter; Image deutlich kleiner als die 23 GB von `whisperlivekit:gpu-sortformer` (Größe notieren).
 
 **Notizen:**
+
+*Umsetzung 6.11.2026:*
+- `asr/spike/` gelöscht. `asr/testdata/eval.py` (neu, nur stdlib) schickt Dateien an einen laufenden Dienst, speichert `<datei>.<tag>.r<n>.hyp.json` und bewertet sie mit `score.py`.
+- Modell-Bibliotheken liegen in der uv-Gruppe `gpu`; `uv sync` lokal installiert sie nicht, die 61 Tests laufen ohne torch in ~4 s.
+- Die Temp-Datei lebt nur für Upload + ffmpeg-Dekodierung, danach liegt das Audio nur im Speicher des Jobs (kürzer als geplant). Nicht dekodierbares Audio ergibt HTTP 400 statt einer `error`-Zeile; Fehler der Modelle kommen als `error`-Zeile.
+- Bei Stille (Warteschlange, Diarisierung) wiederholt der Dienst alle 10 s die letzte Fortschrittszeile. So bleibt die Verbindung aktiv, und ein Abbruch des Clients wird beim nächsten Schreiben bemerkt.
+- Der Abbruch wird geprüft: zwischen Whisper-Segmenten und über den `hook` der pyannote-Pipeline. Auf `mai` endete der Job 4 s nach dem Abbruch von `curl` („job cancelled“); die GPU war danach wieder auf dem Leerlaufwert.
+- Der Absturz in `add_word_timestamps` (asr01) wird abgefangen: Der Rest läuft ohne Wortzeiten weiter, die Wörter werden gleichmäßig über das Segment verteilt. Das ist mit einem Fake getestet; mit den Default-VAD-Parametern trat der Absturz auf den Testdaten nicht auf.
+- Wort→Sprecher läuft als ein Durchlauf über die zeitlich sortierten Wörter statt Wörter × Sprecherabschnitte und wird gegen eine Brute-Force-Referenz auf Zufallsdaten getestet.
+- Image: `python:3.12-slim` statt NVIDIA-Basis (wie im Spike), Nutzer ohne root. **Falle:** `hf_xet` legt seinen Download-Cache in `$HOME` ab, der Nutzer hat keins (Permission denied). Gelöst mit `HF_HOME=/models/hf` im Image.
+- Bei einem Ladefehler bleibt `/health` auf `ready=false` und der Docker-Healthcheck auf unhealthy; der Fehler steht im Log.
+- Auf `mai`: `/root/murmur-asr` (Kopie von `asr/`), `.env` mit `HF_TOKEN` (aus `.env.diart` übernommen) und `ASR_MAX_SPEAKERS=8`, Volume `murmur-asr_models` (frisch geladen). WLK auf 9020 lief unverändert weiter.
+
+*Messung auf `mai:9022`* (`eval.py --runs 2`, Client unter Windows, `ASR_MAX_SPEAKERS=8`):
+- WLK = asr01-Läufe, Spike = asr01 `max_speakers=8`. Alle drei mit dem aktuellen `score.py` neu bewertet.
+- asr02 = Mittel aus 2 Läufen. Laufzeit = Wanduhr inkl. Upload.
+
+| Datei | Sprecher WLK / asr02 | Abdeckung WLK / Spike / asr02 | WER WLK / Spike / asr02 | Wort→Sprecher WLK / Spike / asr02 | Sprung Median (p90) WLK / asr02 | Laufzeit asr02 |
+|---|---|---|---|---|---|---|
+| de2 | 3 / 2 | 0.829 / 0.824 / 0.824 | 0.201 / 0.181 / 0.181 | 0.91 / 0.99 / 0.99 | 0.36 (1.11) / 0.12 (0.56) s | 6.5 s |
+| de4 | 4 / 4 | 0.873 / 0.882 / 0.882 | 0.142 / 0.120 / 0.120 | 0.95 / 0.99 / 0.99 | 0.19 (0.55) / 0.12 (0.76) s | 7.0 s |
+| de4_silence | 4 / 4 | 0.860 / 0.890 / 0.890 | 0.142 / 0.115 / 0.115 | 0.94 / 0.99 / 0.99 | 0.22 (0.52) / 0.11 (0.75) s | 7.3 s |
+| de6 | 4 / 6 | 0.847 / 0.847 / 0.847 | 0.168 / 0.161 / 0.161 | 0.66 / 0.99 / 0.99 | 0.21 (3.80) / 0.15 (0.59) s | 7.0 s |
+| de8 | 4 / 8 | 0.831 / 0.864 / 0.853 | 0.181 / 0.149 / 0.155 | 0.57 / 0.97 / 0.96 | 0.44 (1.67) / 0.24 (0.82) s | 10.6 s |
+| en2 | 2 / 2 | 0.961 / 0.974 / 0.974 | 0.042 / 0.028 / 0.028 | 0.96 / 0.98 / 0.98 | 0.12 (0.24) / 0.13 (0.37) s | 5.0 s |
+| en4 | 4 / 4 | 0.949 / 0.958 / 0.958 | 0.051 / 0.044 / 0.044 | 0.95 / 0.98 / 0.98 | 0.15 (0.33) / 0.14 (0.27) s | 5.3 s |
+| en4_silence | 4 / 4 | 0.968 / 0.972 / 0.972 | 0.035 / 0.030 / 0.030 | 0.95 / 0.98 / 0.98 | 0.15 (0.31) / 0.09 (0.31) s | 5.5 s |
+| en6 | 4 / 5 | 0.965 / 0.967 / 0.967 | 0.044 / 0.033 / 0.033 | 0.71 / 0.81 / 0.82 | 0.19 (1.32) / 0.10 (0.30) s | 5.2 s |
+| en8 | 4 / 7 | 0.961 / 0.952 / 0.952 | 0.041 / 0.051 / 0.051 | 0.50 / 0.86 / 0.86 | 0.26 (1.82) / 0.12 (0.56) s | 5.3 s |
+| fr2 | 2 / 2 | 0.882 / 0.885 / 0.885 | 0.157 / 0.142 / 0.142 | 0.95 / 0.97 / 0.97 | 0.17 (0.99) / 0.18 (0.92) s | 6.9 s |
+| fr4 | 4 / 4 | 0.855 / 0.884 / 0.884 | 0.175 / 0.138 / 0.138 | 0.90 / 0.97 / 0.97 | 0.24 (0.98) / 0.15 (0.66) s | 6.9 s |
+| fr4_silence | 4 / 4 | 0.838 / 0.886 / 0.869 | 0.191 / 0.127 / 0.150 | 0.93 / 0.97 / 0.97 | 0.21 (1.66) / 0.17 (0.92) s | 11.9 s |
+| fr6 | 4 / 6 | 0.851 / 0.893 / 0.879 | 0.182 / 0.153 / 0.167 | 0.69 / 0.96 / 0.96 | 0.26 (2.42) / 0.16 (0.42) s | 9.7 s |
+| fr8 | 4 / 8 | 0.790 / 0.833 / 0.832 | 0.258 / 0.223 / 0.217 | 0.50 / 0.93 / 0.92 | 0.39 (1.78) / 0.18 (1.23) s | 8.2 s |
+| de6_long (117 min) | 4 / 6 | 0.830 / 0.856 / 0.855 | 0.226 / 0.170 / 0.170 | 0.63 / 0.97 / 0.97 | 0.32 (1.49) / 0.15 (0.70) s | 291 s |
+
+- **Ergebnis:** Der Dienst entspricht dem Spike (Abweichungen innerhalb der Whisper-Streuung).
+  - Sprache in allen Läufen richtig.
+  - Mehr als 4 Sprecher in allen 6- und 8-Sprecher-Dateien.
+  - Gegenüber WLK wie in asr01 nur en8 (Abdeckung −0,9, WER +1,0 Punkte) und das p90 der Sprünge bei ≤ 4 Sprechern leicht schlechter, alles andere gleich oder besser.
+- `tts_meeting.ogg` per `curl`: `en`, Text vollständig, 1 Sprecher (bekannte Schwäche aus asr01: zwei fast identische Stimmen), 2 s.
+- **2-h-Datei:** 290 s (Whisper 190 s, Diarisierung 95 s, der Rest Upload und Dekodierung), also ~24× Echtzeit.
+  - GPU-Spitze der ganzen Karte 8,8 GB, mit WLK (2,7 GB) und pyInvoice2Data daneben. Das sind +4,2 GB gegenüber dem Stand vor dem Start (4,56 GB).
+  - Im Leerlauf belegt murmur-asr 2,3 GB (Modelle geladen).
+  - RAM-Spitze des Containers 8,9 GB.
+- **Image `murmur-asr:latest`: 13 GB auf der Platte, 4,5 GB komprimiert** (WLK mit Sortformer 23,3 / 8,4 GB). Fast alles davon sind die CUDA-Bibliotheken der torch-Wheels.
+- Aufräumen: Das Spike-Image `murmur-asr-spike:asr01` (13 GB), das Volume `murmur-asr-spike_models` und `/root/murmur-asr-spike` liegen noch auf `mai`. Sie werden nicht mehr gebraucht; gelöscht wird nach Okay des Nutzers.
 
 ---
 

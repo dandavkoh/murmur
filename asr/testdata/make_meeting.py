@@ -9,7 +9,7 @@ noise (ffmpeg). Truth times refer to the dry signal; echo and resampling do not 
     python make_meeting.py --suite out/          # all standard asr01 scenarios
 
 ponytail: synthetic voices are cleaner and steadier than people in a room; proves function and
-order of magnitude only. Real meetings are checked in the asr05 parallel run.
+order of magnitude only. Real meetings are checked after the switch in asr05.
 """
 
 import argparse
@@ -25,7 +25,7 @@ import numpy as np
 DIALOGS = Path(__file__).parent / "dialogs"
 RATE = 22050  # all voices below are Piper "medium" models
 OUT_RATE = 16000
-# (piper voice, speaker id or None), picked by asr/spike/voices.py: farthest-point selection on
+# (piper voice, speaker id or None), picked in the asr01 spike: farthest-point selection on
 # speaker embeddings, max pairwise cosine similarity de 0.38 / en 0.39 / fr 0.35. Arbitrary IDs of
 # the multi-speaker models are often near-identical voices (a 2-speaker file came out as 1 speaker).
 VOICES = {

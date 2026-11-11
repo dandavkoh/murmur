@@ -6,37 +6,24 @@ Leitfaden für KI-Agenten (und Menschen) in diesem Repository. Ergänzende Regel
 
 Murmur ist eine PWA, mit der man Meetings aufnimmt oder Audiodateien hochlädt. Das Backend transkribiert sie on-prem (eigener Dienst murmur-asr unter `asr/`), ordnet Sprecher zu und erstellt per LLM ein **faktentreues** Protokoll (Zusammenfassung, Beschlüsse, Aufgaben, offene Punkte, nächste Schritte), auf Wunsch als PDF per Mail.
 
-**Pflichtlektüre vor jeder Phase:**
+**Pflichtlektüre vor jeder Änderung:**
 1. [docs/vision.md](docs/vision.md) – warum und für wen
 2. [docs/architecture.md](docs/architecture.md) – Zielarchitektur, Datenmodell, API, Entscheidungen
-3. die Roadmap der aktuellen Phase: [backend](docs/roadmap-backend.md) · [frontend](docs/roadmap-frontend.md) · [integration](docs/roadmap-integration.md) · [asr](docs/roadmap-asr.md)
 
-## Phasen-Workflow
+## Arbeitsweise
 
-Der Nutzer startet Arbeit mit Sätzen wie **„starte phase backend03“**, meist mit dem passenden Prompt aus [docs/session-prompts.md](docs/session-prompts.md). Dann gilt:
+- Ändert sich eine Architekturentscheidung: `docs/architecture.md` aktualisieren und in §14 „Entscheidungen“ eintragen.
+- Committen nur, wenn der Nutzer es verlangt.
 
-1. **Genau diese Phase** umsetzen, keine Arbeit aus späteren Phasen vorziehen.
-2. Prüfen, dass alle vorherigen Phasen ✅ sind. Falls nicht: Nutzer darauf hinweisen und fragen, bevor du loslegst.
-3. Status der Phase auf 🟨 setzen und die Aufgabenliste abarbeiten.
-4. **Definition of Done** (unten) erfüllen.
-5. In der Roadmap: Checkboxen abhaken, Status ✅, unter „Notizen“ Abweichungen, offene Punkte und Erkenntnisse festhalten (kurz).
-6. Ändert sich eine Architekturentscheidung: `docs/architecture.md` aktualisieren und in §14 „Entscheidungen“ eintragen.
-7. Am Ende kurz zusammenfassen, was erledigt ist und was die nächste Phase ist. **Die nächste Phase nicht selbst starten.**
-8. Committen nur, wenn der Nutzer es verlangt. Vorschlag für die Commit-Message: `backend03: LDAP-Auth & Ownership`.
+## Definition of Done
 
-Reihenfolge: `backend01…10` → `frontend01…09` → `integration01…04` → `asr01…05` (asr01–03 dürfen parallel zu integration03 laufen, siehe [roadmap-asr.md](docs/roadmap-asr.md)).
-
-Ist eine Aufgabe einer Phase unmöglich oder unsinnig geworden: nicht stillschweigend weglassen, sondern in „Notizen“ begründen und dem Nutzer melden.
-
-## Definition of Done (jede Phase)
-
-- Akzeptanzkriterien der Phase erfüllt und **selbst geprüft** (Befehle ausgeführt, nicht nur angenommen)
+- Anforderungen erfüllt und **selbst geprüft** (Befehle ausgeführt, nicht nur angenommen)
 - Backend: `uv run ruff check`, `uv run ruff format --check`, `uv run pytest` sind grün
 - murmur-asr (falls `asr/` geändert): `uv run ruff check`, `uv run ruff format --check`, `uv run pytest` in `asr/`
 - Frontend: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` sind grün; keine hartcodierten UI-Texte, `en.json` und `de.json` sind deckungsgleich
 - Neue Konfiguration steht in `.env.example` **und** in architecture.md §12
 - README aktualisiert, falls sich Setup oder Befehle geändert haben
-- Keine Secrets im Repo, keine auskommentierten Codeblöcke, keine TODOs ohne Phasenbezug
+- Keine Secrets im Repo, keine auskommentierten Codeblöcke, keine TODOs ohne Begründung
 
 ## Projektweite Regeln
 

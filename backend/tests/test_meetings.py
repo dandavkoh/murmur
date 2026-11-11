@@ -124,6 +124,7 @@ def test_config_is_public(client):
     assert r.status_code == 200 and r.json() == {
         "mail_enabled": False,
         "max_upload_mb": 2048,
+        "sharing_enabled": True,
         "audio_retention_days": 30,
     }
 
@@ -303,6 +304,17 @@ def test_two_wav_parts_are_merged_into_one_cached_file(client):
     assert asyncio.run(media.probe_duration(storage.merged_path(mid))) == pytest.approx(
         6.0, abs=0.3
     )
+
+
+@needs_ffmpeg
+def test_single_webm_part_is_transcoded_for_safari(client):
+    login(client)
+    mid = new_meeting(client, source="live", mime="audio/webm;codecs=opus")
+    put(client, mid, 0, 0, SAMPLE.read_bytes())  # ffmpeg sniffs the content, not the label
+    client.post(f"/api/meetings/{mid}/finish")
+    r = client.get(f"/api/meetings/{mid}/audio")
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/mp4"
+    assert storage.merged_path(mid).is_file()
 
 
 def test_transcript_lists_segments_in_order(client):

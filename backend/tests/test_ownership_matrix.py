@@ -25,6 +25,9 @@ MATRIX = [
     ("POST", "/api/meetings/{meeting_id}/summary/regenerate", {}),
     ("GET", "/api/meetings/{meeting_id}/summary.pdf", {}),
     ("POST", "/api/meetings/{meeting_id}/email", {}),
+    ("GET", "/api/meetings/{meeting_id}/shares", {}),
+    ("POST", "/api/meetings/{meeting_id}/shares", {"json": {"username": "bob"}}),
+    ("DELETE", "/api/meetings/{meeting_id}/shares/{username}", {}),
 ]
 
 
@@ -55,7 +58,7 @@ def test_foreign_and_unknown_meetings_are_404(client, method, template, kwargs, 
     headers = _as_bob(client, mode)
 
     for target in (mid, UNKNOWN_ID):
-        url = template.format(meeting_id=target, part=0, seq=0)
+        url = template.format(meeting_id=target, part=0, seq=0, username="bob")
         r = client.request(method, url, headers=headers, **kwargs)
         assert r.status_code == 404, f"{method} {url} -> {r.status_code}"
         assert r.json()["detail"]["code"] == "meeting_not_found"

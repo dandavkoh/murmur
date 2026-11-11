@@ -56,7 +56,7 @@ Empfohlen:
 - `AUDIO_RETENTION_DAYS` nach Datenschutzvorgabe (Default 30).
 - `ASR_API_KEY`: derselbe Wert wie in murmur-asrs `.env` auf `mai`, sobald der Dienst einen Key verlangt ([asr.md](asr.md#absichern)).
 
-`ASR_BASE_URL` und `LLM_*` zeigen in `.env.example` schon auf `mai`/`mai01`. **Keine `WLK_*`-Einträge** übernehmen (aus Murmur 1.x): Sie werden nur gelesen, wenn `ASR_*` fehlt, und zeigen auf den gelöschten WhisperLiveKit-Dienst.
+`ASR_BASE_URL` und `LLM_*` zeigen in `.env.example` schon auf `mai`/`mai01`. **Keine `WLK_*`-Einträge** übernehmen: Sie werden nur gelesen, wenn `ASR_*` fehlt, und zeigen auf den gelöschten WhisperLiveKit-Dienst.
 
 Alle Einstellungen sind in `.env.example` kommentiert. `.env` enthält Passwörter: `chmod 600 .env`.
 
@@ -160,7 +160,7 @@ Tipps für lange Termine: Handy ans Ladekabel, Bildschirm anlassen (Murmur hält
 | Aufgabe | Befehl |
 |---|---|
 | Logs | `docker compose logs -f app` |
-| Update | `git pull && docker compose up -d --build` (Migrationen laufen automatisch). Vorher den [CHANGELOG](../CHANGELOG.md) lesen; von 1.x auf 2.0: [Abschnitt unten](#update-von-1x-auf-20) |
+| Update | `git pull && docker compose up -d --build` (Migrationen laufen automatisch). Vorher den [CHANGELOG](../CHANGELOG.md) lesen. |
 | Neustart | `docker compose restart app` (laufende Jobs werden fortgesetzt) |
 | Backup | `scripts/backup.sh /pfad/zum/backup` |
 | Restore | `scripts/restore.sh /pfad/zum/backup/murmur-<datum>.tar` |
@@ -175,28 +175,6 @@ Backup täglich per Cron, Ziel außerhalb des Servers (die Datei enthält vertra
 Alte Backups löschst du selbst (z. B. `find /mnt/backup/murmur -name 'murmur-*.tar' -mtime +30 -delete`).
 
 Sobald der Domain Controller ein Zertifikat hat: `LDAP_USE_TLS=true` (und ggf. `LDAP_SERVER_PORT=636`) setzen. Bis dahin gehen AD-Passwörter unverschlüsselt durchs LAN; Murmur warnt beim Start im Log.
-
-### Update von 1.x auf 2.0
-
-Murmur 2.0 transkribiert über murmur-asr statt WhisperLiveKit. Gespeicherte Meetings, Transkripte und Protokolle bleiben unverändert, es gibt keine Datenbank-Migration.
-
-1. murmur-asr auf `mai` läuft und ist bereit: `curl http://mai.manner.local:9022/health` → `"ready":true` ([asr.md](asr.md)).
-2. Backup: `scripts/backup.sh /pfad/zum/backup`.
-3. `.env` anpassen:
-   ```dotenv
-   # entfernen (alter Dienst, existiert nicht mehr):
-   # WLK_BASE_URL=http://mai.manner.local:9020
-   # WLK_LANGUAGE=auto
-   ASR_BASE_URL=http://mai.manner.local:9022
-   ASR_LANGUAGE=auto
-   ASR_API_KEY=            # nur, falls murmur-asr einen Key verlangt
-   ```
-4. `git fetch && git checkout v2.0.0 && docker compose up -d --build`
-5. `curl https://<PUBLIC_HOST>/api/health?deep=1` → `checks.asr` ist `ok`; danach `scripts/smoke.sh`.
-
-**Geändert in der API:** `GET /api/health?deep=1` meldet die Transkription als `checks.asr` statt `checks.wlk`. Monitoring, das das alte Feld auswertet, anpassen. Alle anderen Routen sind unverändert.
-
-**Zurück auf 1.x** geht nur mit einem laufenden WhisperLiveKit; das ist auf `mai` gelöscht.
 
 ## 7. Häufige Probleme
 

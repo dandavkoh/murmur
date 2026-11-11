@@ -1,6 +1,6 @@
 # AGENTS.md – murmur-asr
 
-Gilt zusätzlich zur [Root-AGENTS.md](../AGENTS.md). Plan und API: [docs/roadmap-asr.md](../docs/roadmap-asr.md), Betrieb: [docs/asr.md](../docs/asr.md).
+Gilt zusätzlich zur [Root-AGENTS.md](../AGENTS.md). API und Betrieb: [docs/asr.md](../docs/asr.md).
 
 `murmur-asr` ist Murmurs eigener Transkriptionsdienst: Audio rein, Segmente mit Sprecher und Sprache raus. Eigenständiges uv-Projekt mit eigenem Image; teilt keinen Code mit `backend/`.
 
@@ -58,4 +58,4 @@ testdata/        Testmeeting-Generator, score.py, eval.py (Batch) und live_eval.
 
 - Die API wird mit `FakeModels` aus `tests/conftest.py` getestet (gleiche Schnittstelle wie `app/models.py`, Beschreibung in `transcribe.py`).
 - Pflicht: NDJSON-Format, Sprache (auto/erzwungen), Auth, Temp-Dateien gelöscht, Client-Disconnect bricht ab (echter uvicorn-Server), Warteschlange; Live: Nachrichtenfolge, Flush am Ende, Abbruch ohne Leck (ffmpeg, Tasks, Puffer), mehrere Sessions, Vorrang vor Batch.
-- Qualität und Laufzeit der echten Modelle werden nicht in pytest geprüft, sondern mit `testdata/eval.py` gegen den laufenden Dienst; Ergebnisse in den Notizen der Roadmap.
+- Qualität und Laufzeit der echten Modelle werden nicht in pytest geprüft, sondern mit `testdata/eval.py` gegen den laufenden Dienst; Ergebnisse in [docs/asr.md](../docs/asr.md#qualität).

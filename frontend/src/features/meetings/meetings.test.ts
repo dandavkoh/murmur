@@ -16,6 +16,7 @@ const meeting = (id: string, created: Date, status: Meeting["status"] = "done"):
   created_at: created.toISOString(),
   finished_at: null,
   audio_deleted_at: null,
+  role: "owner",
 });
 
 describe("groupByAge", () => {

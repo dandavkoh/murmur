@@ -121,7 +121,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List own meetings, newest first */
+        /** List own and shared meetings, newest first */
         get: operations["list_meetings_api_meetings_get"];
         put?: never;
         /** Create a meeting */
@@ -386,10 +386,54 @@ export interface paths {
         put?: never;
         /**
          * Send the protocol by mail
-         * @description Sends the latest protocol (HTML + PDF) to the owner's AD mail address, right now. Errors: 409 `mail_disabled` (no `SMTP_HOST`), 409 `no_email` (no address on the account), 404 `summary_not_found`, 502 `mail_failed`.
+         * @description Sends the latest protocol (HTML + PDF) to the caller's AD mail address, right now. Errors: 409 `mail_disabled` (no `SMTP_HOST`), 409 `no_email` (no address on the account), 404 `summary_not_found`, 502 `mail_failed`.
          */
         post: operations["send_summary_mail_api_meetings__meeting_id__email_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/{meeting_id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who a meeting is shared with (owner only)
+         * @description Errors: 409 `sharing_disabled` (`SHARING_ENABLED=false`).
+         */
+        get: operations["list_shares_api_meetings__meeting_id__shares_get"];
+        put?: never;
+        /**
+         * Share a meeting read-only with an AD user (owner only)
+         * @description Any active AD account works, also one that has never logged in to Murmur. The user may read the meeting, transcript, speakers, protocol, PDF and audio and mail the protocol to themselves, but changes nothing. Idempotent: sharing twice keeps one share. Errors: 404 `user_not_found`, 409 `sharing_disabled`, 422 `share_with_self`, 503 `directory_unavailable`.
+         */
+        post: operations["create_share_api_meetings__meeting_id__shares_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/{meeting_id}/shares/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a share
+         * @description The owner can revoke any share; a user it is shared with can only remove themselves. Errors: 404 `share_not_found`, 409 `sharing_disabled`.
+         */
+        delete: operations["delete_share_api_meetings__meeting_id__shares__username__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -471,6 +515,11 @@ export interface components {
              */
             max_upload_mb: number;
             /**
+             * Sharing Enabled
+             * @description True if meetings can be shared with other users
+             */
+            sharing_enabled: boolean;
+            /**
              * Audio Retention Days
              * @description Audio of finished meetings is deleted after this many days; 0 = kept forever
              */
@@ -478,6 +527,11 @@ export interface components {
         };
         /** DirectoryHit */
         DirectoryHit: {
+            /**
+             * Username
+             * @description AD account name, e.g. for `POST /meetings/{id}/shares`
+             */
+            username: string;
             /** Name */
             name: string;
             /** Email */
@@ -573,6 +627,18 @@ export interface components {
             finished_at: string | null;
             /** Audio Deleted At */
             audio_deleted_at: string | null;
+            /**
+             * Role
+             * @description `viewer`: shared with the caller read-only (no title, speaker or protocol changes, no retry/delete)
+             * @default owner
+             * @enum {string}
+             */
+            role: "owner" | "viewer";
+            /**
+             * Owner Name
+             * @description Display name of the owner; only set when `role` is `viewer`
+             */
+            owner_name?: string | null;
         };
         /** MeetingPage */
         MeetingPage: {
@@ -643,6 +709,27 @@ export interface components {
         SettingsPatch: {
             /** Email Summary */
             email_summary?: boolean | null;
+        };
+        /** ShareCreate */
+        ShareCreate: {
+            /**
+             * Username
+             * @description AD account name (sAMAccountName), e.g. `username` from `/directory/search`
+             * @example jdoe
+             */
+            username: string;
+        };
+        /** ShareOut */
+        ShareOut: {
+            /** Username */
+            username: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** SpeakerName */
         SpeakerName: {
@@ -2124,6 +2211,192 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_shares_api_meetings__meeting_id__shares_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareOut"][];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_share_api_meetings__meeting_id__shares_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareOut"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_share_api_meetings__meeting_id__shares__username__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                meeting_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -29,7 +29,7 @@ app/
   config.py      Settings – EINZIGE Quelle für Konfiguration
   db.py          Engine, Session-Dependency
   models.py      Alle SQLModel-Tabellen + Enums
-  deps.py        current_user, owned_meeting  ← jede Meeting-Route nutzt owned_meeting
+  deps.py        current_user, owned_meeting, readable_meeting  ← jede Meeting-Route nutzt eine davon
   auth.py        LDAP/Dev-Auth, Session-JWT
   storage.py     Dateipfade & Chunk-Append unter DATA_DIR
   media.py       ffprobe/ffmpeg (Dauer, Parts zusammenfügen), nur create_subprocess_exec
@@ -53,11 +53,11 @@ Flach halten: Ein Modul pro Verantwortung, neue Pakete nur, wenn ein Modul > ~40
 
 - **Englisch im Code:** Bezeichner, Kommentare, Docstrings, Logs und Tests sind Englisch. Deutsch sind nur nutzersichtbare Texte (Fehler-`message`, `meeting.error`, Mail/PDF-Templates).
 - **Routen sind dünn:** Validieren, Service-Funktion aufrufen, Response-Modell zurückgeben. Jede Route hat ein `response_model`, `summary`/`description` und dokumentierte Fehlercodes, weil Frontend **und externe Clients** ihre Typen aus OpenAPI generieren.
-- **Auth:** Routen nutzen nur `Depends(current_user)` bzw. `owned_meeting`. Diese akzeptieren Cookie und Bearer-Token gleichermaßen, und keine Route prüft selbst, woher der Nutzer kommt.
+- **Auth:** Routen nutzen nur `Depends(current_user)` bzw. `owned_meeting`/`readable_meeting`. Diese akzeptieren Cookie und Bearer-Token gleichermaßen, und keine Route prüft selbst, woher der Nutzer kommt.
 - **Fehler** werden über `ApiError(code, message, status)` geworfen und als `{"detail": {"code", "message"}}` ausgegeben. `code` ist ein stabiler snake_case-Bezeichner.
 - **Ownership:**
-  - Meeting-Routen holen das Meeting **nur** über `Depends(owned_meeting)`.
-  - Listen filtern immer mit `Meeting.owner_id == user.id`.
+  - Meeting-Routen holen das Meeting **nur** über `Depends(owned_meeting)` (ändernd) oder `Depends(readable_meeting)` (nur lesend, auch für Viewer geteilter Meetings, architecture.md §8.2).
+  - Listen filtern immer mit `Meeting.owner_id == user.id` bzw. einer Freigabe in `meeting_share`.
   - Für jede neue Meeting-Route kommt ein Fall in den Ownership-Matrix-Test.
 - **Fremd = 404**, nicht 403.
 - **LLM:**
@@ -83,5 +83,5 @@ Flach halten: Ein Modul pro Verantwortung, neue Pakete nur, wenn ein Modul > ~40
   - murmur-asr: `tests/fake_asr.py`
   - LLM: `litellm` mit `mock_response`
   - SMTP: `aiosmtpd`
-- Manuelle Checks gegen die echten Dienste (murmur-asr, LLM, AD) werden in den Roadmap-Notizen dokumentiert. Prüfbefehle für murmur-asr: [docs/asr.md](../docs/asr.md#prüfen).
+- Manuelle Checks gegen die echten Dienste (murmur-asr, LLM, AD) werden nicht in pytest geprüft. Prüfbefehle für murmur-asr: [docs/asr.md](../docs/asr.md#prüfen).
 - Pflicht-Testarten: Ownership-Matrix, Chunk-Protokoll, Worker-Neustart, Ref-Validierung.

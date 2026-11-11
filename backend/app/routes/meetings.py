@@ -7,7 +7,7 @@ import logging
 import weakref
 from collections.abc import AsyncIterator
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
@@ -16,8 +16,9 @@ from sqlalchemy import update
 from sqlmodel import Session, col, or_, select
 
 from app import live, media, storage
+from app.config import get_settings
 from app.db import get_engine
-from app.deps import CurrentUser, OwnedMeeting, SessionDep
+from app.deps import CurrentUser, OwnedMeeting, ReadableMeeting, SessionDep, is_shared_with
 from app.errors import ApiError, error_responses
 from app.events import broadcaster
 from app.models import (
@@ -26,9 +27,11 @@ from app.models import (
     JobKind,
     JobStatus,
     Meeting,
+    MeetingShare,
     MeetingSource,
     MeetingStatus,
     Segment,
+    User,
     utcnow,
 )
 
@@ -40,6 +43,9 @@ SSE_HEARTBEAT_S = 15
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 MAX_TITLE_LEN = 200
+# Served as-is; anything else (e.g. MediaRecorder WebM/Opus, which iOS Safari will not play)
+# is transcoded to M4A once and cached, like multi-part meetings.
+PLAYABLE_EVERYWHERE = {"audio/mp4", "audio/x-m4a", "audio/mpeg", "audio/wav", "audio/x-wav"}
 
 PartIdx = Annotated[int, Path(ge=0)]
 Seq = Annotated[int, Path(ge=0)]
@@ -85,6 +91,31 @@ class MeetingOut(BaseModel):
     created_at: datetime
     finished_at: datetime | None
     audio_deleted_at: datetime | None
+    role: Literal["owner", "viewer"] = Field(
+        default="owner",
+        description="`viewer`: shared with the caller read-only (no title, speaker or protocol "
+        "changes, no retry/delete)",
+    )
+    owner_name: str | None = Field(
+        default=None, description="Display name of the owner; only set when `role` is `viewer`"
+    )
+
+
+def meeting_outs(db: Session, user: User, meetings: list[Meeting]) -> list[MeetingOut]:
+    """Meetings as seen by `user`: shared ones carry `role=viewer` and the owner's name."""
+    foreign = {m.owner_id for m in meetings if m.owner_id != user.id}
+    names = (
+        {u.id: u.display_name for u in db.exec(select(User).where(col(User.id).in_(foreign)))}
+        if foreign
+        else {}
+    )
+    out = []
+    for m in meetings:
+        item = MeetingOut.model_validate(m, from_attributes=True)
+        if m.owner_id != user.id:
+            item = item.model_copy(update={"role": "viewer", "owner_name": names.get(m.owner_id)})
+        out.append(item)
+    return out
 
 
 class MeetingPage(BaseModel):
@@ -169,7 +200,7 @@ def create_meeting(body: MeetingCreate, user: CurrentUser, db: SessionDep) -> Me
 
 @router.get(
     "",
-    summary="List own meetings, newest first",
+    summary="List own and shared meetings, newest first",
     response_model=MeetingPage,
     responses=error_responses(401, 422),
 )
@@ -180,7 +211,11 @@ def list_meetings(
     cursor: Annotated[str | None, Query(description="`next_cursor` of the previous page")] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
 ) -> MeetingPage:
-    stmt = select(Meeting).where(Meeting.owner_id == user.id)
+    visible = Meeting.owner_id == user.id
+    if get_settings().sharing_enabled:
+        shared = select(MeetingShare.meeting_id).where(MeetingShare.user_id == user.id)
+        visible = or_(visible, col(Meeting.id).in_(shared))
+    stmt = select(Meeting).where(visible)
     if q and q.strip():
         escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         stmt = stmt.where(col(Meeting.title).ilike(f"%{escaped}%", escape="\\"))
@@ -196,15 +231,15 @@ def list_meetings(
     rows = list(db.exec(newest_first.limit(limit + 1)))
     items = rows[:limit]
     return MeetingPage(
-        items=[MeetingOut.model_validate(m, from_attributes=True) for m in items],
+        items=meeting_outs(db, user, items),
         next_cursor=_encode_cursor(items[-1]) if len(rows) > limit else None,
     )
 
 
 @router.get("/{meeting_id}", summary="Meeting detail", response_model=MeetingOut,
             responses=error_responses(401, 404))  # fmt: skip
-def get_meeting(meeting: OwnedMeeting) -> Meeting:
-    return meeting
+def get_meeting(meeting: ReadableMeeting, user: CurrentUser, db: SessionDep) -> MeetingOut:
+    return meeting_outs(db, user, [meeting])[0]
 
 
 @router.patch("/{meeting_id}", summary="Change the title", response_model=MeetingOut,
@@ -384,7 +419,7 @@ async def finish_meeting(meeting: OwnedMeeting, db: SessionDep) -> Meeting:
     response_model=list[SegmentOut],
     responses=error_responses(401, 404),
 )
-def get_transcript(meeting: OwnedMeeting, db: SessionDep) -> list[Segment]:
+def get_transcript(meeting: ReadableMeeting, db: SessionDep) -> list[Segment]:
     return list(
         db.exec(select(Segment).where(Segment.meeting_id == meeting.id).order_by(col(Segment.idx)))
     )
@@ -397,7 +432,7 @@ def get_transcript(meeting: OwnedMeeting, db: SessionDep) -> list[Segment]:
     response_class=FileResponse,
     responses=error_responses(401, 404, 409, 410, 422, 503),
 )
-async def get_audio(meeting: OwnedMeeting, db: SessionDep) -> FileResponse:
+async def get_audio(meeting: ReadableMeeting, db: SessionDep) -> FileResponse:
     if meeting.audio_deleted_at is not None:
         raise ApiError("audio_deleted", "Das Audio wurde gelöscht.", 410)
     if meeting.status in OPEN_STATUSES:
@@ -406,8 +441,9 @@ async def get_audio(meeting: OwnedMeeting, db: SessionDep) -> FileResponse:
     paths = [_part_file(meeting.id, p) for p in parts]
     if not paths or not all(p.is_file() for p in paths):
         raise ApiError("audio_not_found", "Keine Audiodatei vorhanden.", 404)
-    if len(paths) == 1:
-        return FileResponse(paths[0], media_type=parts[0].mime.split(";")[0])
+    mime = parts[0].mime.split(";")[0]
+    if len(paths) == 1 and mime in PLAYABLE_EVERYWHERE:
+        return FileResponse(paths[0], media_type=mime)
     merged = storage.merged_path(meeting.id)
     if not merged.is_file():
         try:
@@ -493,8 +529,21 @@ def _read_live(meeting_id: str) -> dict | None:
         return meeting.live_snapshot if meeting else None
 
 
-async def event_stream(meeting_id: str) -> AsyncIterator[str]:
-    """Snapshot `status` event, then every broadcast event; a comment line keeps proxies awake."""
+def _can_read(meeting_id: str, user_id: int) -> bool:
+    """Access check for a running stream: a revoked share or a deleted meeting ends it."""
+    with Session(get_engine()) as db:
+        meeting = db.get(Meeting, meeting_id)
+        if meeting is None:
+            return False
+        return meeting.owner_id == user_id or is_shared_with(db, meeting_id, user_id)
+
+
+async def event_stream(meeting_id: str, user_id: int) -> AsyncIterator[str]:
+    """Snapshot `status` event, then every broadcast event; a comment line keeps proxies awake.
+
+    Access is re-checked on every heartbeat: a revoked viewer stops receiving within
+    SSE_HEARTBEAT_S.
+    """
     with broadcaster.subscribe(meeting_id) as queue:  # subscribe first: no event can fall in a gap
         initial = await asyncio.to_thread(_read_status, meeting_id)
         if initial is None:
@@ -507,6 +556,8 @@ async def event_stream(meeting_id: str) -> AsyncIterator[str]:
             try:
                 event = await asyncio.wait_for(queue.get(), SSE_HEARTBEAT_S)
             except TimeoutError:
+                if not await asyncio.to_thread(_can_read, meeting_id, user_id):
+                    return
                 yield ": ping\n\n"
                 continue
             yield _sse(event["event"], event["data"])
@@ -523,11 +574,13 @@ async def event_stream(meeting_id: str) -> AsyncIterator[str]:
     response_class=StreamingResponse,
     responses=error_responses(401, 404),
 )
-async def meeting_events(meeting: OwnedMeeting, db: SessionDep) -> StreamingResponse:
-    meeting_id = meeting.id
+async def meeting_events(
+    meeting: ReadableMeeting, user: CurrentUser, db: SessionDep
+) -> StreamingResponse:
+    meeting_id, user_id = meeting.id, user.id
     db.close()  # the stream runs for hours: do not pin a pooled DB connection
     return StreamingResponse(
-        event_stream(meeting_id),
+        event_stream(meeting_id, user_id),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

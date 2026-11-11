@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { Play, Sparkles } from "lucide-react";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
@@ -11,28 +10,7 @@ import { SpeakerBadge } from "../../components/ui/speaker-badge";
 import { useToast } from "../../components/ui/toast";
 import { ApiError } from "../../lib/api";
 import { speakerName } from "../../lib/speakers";
-import { type Segment, type Speaker, searchDirectory, useSaveSpeakerName } from "./meeting-detail";
-
-const DIRECTORY_MIN_CHARS = 2;
-const DIRECTORY_DEBOUNCE_MS = 250;
-
-/** Directory hits for what the user is typing. The list is a convenience: errors just mean no suggestions. */
-function useDirectoryNames(term: string): string[] {
-  const [debounced, setDebounced] = useState("");
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(term.trim()), DIRECTORY_DEBOUNCE_MS);
-    return () => clearTimeout(id);
-  }, [term]);
-  const enabled = debounced.length >= DIRECTORY_MIN_CHARS;
-  const { data } = useQuery({
-    queryKey: ["directory", debounced],
-    queryFn: ({ signal }) => searchDirectory(debounced, signal),
-    enabled,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-  return enabled ? (data?.map((hit) => hit.name) ?? []) : [];
-}
+import { type Segment, type Speaker, useDirectory, useSaveSpeakerName } from "./meeting-detail";
 
 interface SpeakersTabProps {
   meetingId: string;
@@ -95,7 +73,7 @@ function SpeakerCard({
   const save = useSaveSpeakerName(meetingId);
   const [name, setName] = useState(speaker.name ?? "");
   const listId = useId();
-  const hits = useDirectoryNames(name);
+  const hits = useDirectory(name).map((hit) => hit.name);
   const shownName = speakerName(speaker.label, { [speaker.label]: speaker.name });
   const suggestion = !speaker.name ? speaker.suggested_name : null;
 
@@ -173,6 +151,7 @@ function SpeakerCard({
         </datalist>
         <Button
           type="submit"
+          className="shrink-0"
           loading={save.isPending}
           disabled={name.trim() === (speaker.name ?? "")}
         >

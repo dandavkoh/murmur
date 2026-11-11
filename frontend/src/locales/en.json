@@ -36,7 +36,11 @@
     "summary_not_found": "There are no minutes yet.",
     "mail_disabled": "Sending mail is not set up on this server.",
     "no_email": "Your account has no mail address.",
-    "mail_failed": "The mail could not be sent. Please try again later."
+    "mail_failed": "The mail could not be sent. Please try again later.",
+    "sharing_disabled": "Sharing meetings is not enabled on this server.",
+    "user_not_found": "This person was not found in the directory.",
+    "share_with_self": "You cannot share a meeting with yourself.",
+    "share_not_found": "This share does not exist (any more)."
   },
   "auth": {
     "title": "Sign in",
@@ -417,5 +421,18 @@
     "install": "Install Murmur as an app.",
     "installButton": "Install",
     "iosInstall": "Install: tap Share, then “Add to Home Screen”."
+  },
+  "share": {
+    "open": "Share meeting",
+    "title": "Share meeting",
+    "intro": "People you add can read the minutes, transcript and audio. They cannot change anything.",
+    "searchLabel": "Add person",
+    "searchHint": "Search by name, username or mail address",
+    "already": "Shared",
+    "listTitle": "Shared with",
+    "empty": "Not shared with anyone yet.",
+    "revokeFor": "Stop sharing with {{name}}",
+    "sharedBy": "Shared by {{name}}",
+    "sharedWithYou": "Shared with you"
   }
 }

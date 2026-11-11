@@ -2,6 +2,14 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die REST-API (`/api`, OpenAPI unter `/docs`) ist öffentlicher Vertrag: Breaking Changes nur mit neuer Major-Version und Eintrag in [architecture.md §14](docs/architecture.md#14-entscheidungen-log).
 
+## [0.0.2] – 2026-11-11
+
+### Betrieb
+
+- **Logs bleiben erhalten:** Die App loggt per Docker-Treiber **journald** statt `json-file`, damit Logs das Neu-Erzeugen des Containers (Update, `.env`-Änderung) überstehen. Abrufen mit `journalctl CONTAINER_NAME=murmur-app-1`. Umstellbar mit `LOG_DRIVER` (Dev: `json-file`).
+- **Echte Client-IP im Log** hinter einem Reverse Proxy: `FORWARDED_ALLOW_IPS` auf die IP des Proxys setzen.
+- **LLM-Diagnose:** Leere oder abgeschnittene LLM-Antworten werden mit `finish_reason` und Tokenzahl geloggt (z. B. wenn das Thinking das Output-Limit aufbraucht).
+
 ## [0.0.1] – 2026-11-11
 
 Erste Version.

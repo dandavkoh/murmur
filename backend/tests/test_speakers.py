@@ -100,6 +100,26 @@ async def test_still_invalid_after_retry_raises(fake_llm):
     assert len(fake_llm.calls) == 2
 
 
+async def test_empty_answer_logs_finish_reason(monkeypatch, caplog):
+    import litellm
+
+    async def cut_off(**_kwargs):
+        # reasoning used up max_tokens: no content, finish_reason "length"
+        return litellm.ModelResponse(
+            choices=[{"message": {"content": None}, "finish_reason": "length"}],
+            usage={"completion_tokens": 8192, "prompt_tokens": 10, "total_tokens": 8202},
+        )
+
+    monkeypatch.setattr("litellm.acompletion", cut_off)
+    with pytest.raises(LLMError):
+        await llm.complete_json([{"role": "user", "content": "x"}], speakers.Suggestions)
+    incomplete = [r.getMessage() for r in caplog.records if "incomplete" in r.getMessage()]
+    assert len(incomplete) == 2
+    assert "finish_reason=length" in incomplete[0]
+    assert "completion_tokens=8192" in incomplete[0]
+    assert "content_chars=0" in incomplete[0]
+
+
 async def test_extra_body_is_passed_through_unchanged(fake_llm, monkeypatch):
     from app.config import get_settings
 

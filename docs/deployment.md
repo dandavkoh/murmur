@@ -159,7 +159,7 @@ Tipps für lange Termine: Handy ans Ladekabel, Bildschirm anlassen (Murmur hält
 
 | Aufgabe | Befehl |
 |---|---|
-| Logs | `docker compose logs -f app` |
+| Logs | `docker compose logs -f app`; ältere, auch aus früheren Containern: `journalctl CONTAINER_NAME=murmur-app-1 --since "2026-11-10 14:00"` |
 | Update | `git pull && docker compose up -d --build` (Migrationen laufen automatisch). Vorher den [CHANGELOG](../CHANGELOG.md) lesen. |
 | Neustart | `docker compose restart app` (laufende Jobs werden fortgesetzt) |
 | Backup | `scripts/backup.sh /pfad/zum/backup` |

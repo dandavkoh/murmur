@@ -12,6 +12,8 @@ services:
       - ./data:/data
     user: root  # the bind-mounted ./data belongs to the host user
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/app"]
+    logging:
+      driver: json-file  # Docker Desktop has no journald
   frontend:
     image: node:24-alpine
     working_dir: /app

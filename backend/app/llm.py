@@ -73,7 +73,18 @@ async def _ask(messages: list[dict[str, Any]]) -> str:
     if s.llm_extra_body:
         kwargs["extra_body"] = s.llm_extra_body  # passed through unchanged
     response = await litellm.acompletion(**kwargs)
-    return (response.choices[0].message.content or "") if response.choices else ""
+    choice = response.choices[0] if response.choices else None
+    content = (choice.message.content or "") if choice else ""
+    if not content or (choice and choice.finish_reason != "stop"):
+        # e.g. "length" with no content after reasoning: max_tokens or thinking budget too small
+        usage = getattr(response, "usage", None)
+        logger.warning(
+            "LLM answer incomplete (finish_reason=%s, completion_tokens=%s, content_chars=%d)",
+            choice.finish_reason if choice else None,
+            getattr(usage, "completion_tokens", None),
+            len(content),
+        )
+    return content
 
 
 async def complete_json[T: BaseModel](messages: list[dict[str, Any]], schema: type[T]) -> T:

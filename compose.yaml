@@ -11,6 +11,9 @@ services:
       - murmur-data:/data
     restart: unless-stopped
     stop_grace_period: 15s  # running jobs are re-queued on shutdown and resumed at the next start
+    logging:
+      # journald keeps logs across container re-creation (json-file loses them); no journald: LOG_DRIVER=json-file
+      driver: ${LOG_DRIVER:-journald}
 
   caddy:
     image: caddy:2

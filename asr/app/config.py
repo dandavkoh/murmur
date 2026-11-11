@@ -1,4 +1,4 @@
-"""Service settings: the ONLY source of configuration (see docs/roadmap-asr.md, "Konfiguration")."""
+"""Service settings: the ONLY source of configuration (see docs/asr.md, "Konfiguration")."""
 
 from functools import lru_cache
 from pathlib import Path

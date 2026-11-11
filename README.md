@@ -3,7 +3,7 @@
 **Meetings aufnehmen. Protokoll bekommen.**
 Murmur ist eine mobile Web-App (PWA). Sie nimmt Termine auf oder nimmt Audiodateien entgegen, transkribiert sie im eigenen Netz, erkennt Sprecher und erstellt daraus ein **faktentreues, strukturiertes Protokoll**, auf Wunsch als PDF per Mail.
 
-> Status: **v2.0.1**. Änderungen: [CHANGELOG.md](CHANGELOG.md) · Fortschritt: [Roadmaps](#roadmap--arbeiten-mit-ki-agenten).
+> Status: **v0.0.1**. Änderungen: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -228,11 +228,10 @@ Danach `https://<PC-IP>:5173` am Handy öffnen und die Zertifikatswarnung akzept
 
 ### Dev-Zyklus
 
-1. Phase aus der Roadmap wählen (siehe unten).
-2. Backend ändern → `uv run pytest` / `uv run ruff check --fix && uv run ruff format`
-3. API geändert? → im Frontend `npm run gen:api` (Typen aus OpenAPI neu erzeugen)
-4. Frontend ändern → `npm run lint && npm run typecheck && npm test`
-5. Gesamtflow im Browser prüfen, auf dem Handy mit `VITE_HTTPS=1`.
+1. Backend ändern → `uv run pytest` / `uv run ruff check --fix && uv run ruff format`
+2. API geändert? → im Frontend `npm run gen:api` (Typen aus OpenAPI neu erzeugen)
+3. Frontend ändern → `npm run lint && npm run typecheck && npm test`
+4. Gesamtflow im Browser prüfen, auf dem Handy mit `VITE_HTTPS=1`.
 
 ### VS Code
 
@@ -298,7 +297,7 @@ npm run e2e           # ca. 3 Minuten; Bericht: npx playwright show-report
 ├─ backend/              FastAPI-App (siehe backend/AGENTS.md)
 ├─ frontend/             React-PWA (siehe frontend/AGENTS.md)
 ├─ e2e/                  Playwright-End-to-End-Tests
-├─ docs/                 Vision, Architektur, Roadmaps
+├─ docs/                 Vision, Architektur, Betrieb
 ├─ asr/                  murmur-asr: eigener Transkriptionsdienst (siehe asr/AGENTS.md, docs/asr.md)
 ├─ Dockerfile            ein Image: Frontend-Build + Backend
 ├─ compose.yaml          app + caddy (+ Profil asr)
@@ -311,18 +310,6 @@ npm run e2e           # ca. 3 Minuten; Bericht: npx playwright show-report
 ```
 
 ---
-
-## Roadmap & Arbeiten mit KI-Agenten
-
-Die Umsetzung erfolgt in kleinen, abgeschlossenen Phasen, jeweils eine pro Agent-Session:
-
-| Bereich | Phasen | Dokument |
-|---|---|---|
-| Backend | `backend01` … `backend10` | [docs/roadmap-backend.md](docs/roadmap-backend.md) |
-| Frontend | `frontend01` … `frontend09` | [docs/roadmap-frontend.md](docs/roadmap-frontend.md) |
-| Integration | `integration01` … `integration04` | [docs/roadmap-integration.md](docs/roadmap-integration.md) |
-
-Neue Session starten und den passenden Prompt aus [docs/session-prompts.md](docs/session-prompts.md) einfügen, kurz: **„starte phase backend01“**. Der Agent liest [AGENTS.md](AGENTS.md), setzt genau diese Phase um, prüft die Akzeptanzkriterien und hakt sie in der Roadmap ab.
 
 ## Troubleshooting
 

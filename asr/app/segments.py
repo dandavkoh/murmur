@@ -1,4 +1,4 @@
-"""Pure functions: words + speaker turns -> transcript segments (roadmap-asr.md, "Verfahren")."""
+"""Pure functions: words + speaker turns -> transcript segments."""
 
 from collections.abc import Hashable, Sequence
 from typing import NamedTuple

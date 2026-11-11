@@ -1,4 +1,4 @@
-"""WS /v1/live: live preview of one audio part (docs/roadmap-asr.md, "API" and "Verfahren").
+"""WS /v1/live: live preview of one audio part (docs/asr.md, "Technik").
 
 ffmpeg decodes the incoming WebM/Opus stream to PCM; VAD cuts it into utterances at pauses. A
 finished utterance is transcribed and gets a speaker by online clustering of its embedding; the

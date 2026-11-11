@@ -350,6 +350,8 @@ Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend0
 | `COMPOSE_FILE` | – | Nur hinter eigenem Proxy: `compose.yaml:compose.proxy.yaml` (wird von Docker Compose gelesen, nicht von der App) |
 | `APP_BIND` / `APP_PORT` | `127.0.0.1` / `8000` | Mit `compose.proxy.yaml`: Adresse und Port, auf denen `app` für den Proxy lauscht. `APP_PORT` gilt auch für `compose.dev.yaml` |
 | `WEB_PORT` | `5173` | Nur `compose.dev.yaml`: Host-Port des Vite-Devservers |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | IP(s) des Reverse Proxys, dessen `X-Forwarded-For`/`-Proto` übernommen werden, damit das Log die echte Client-IP zeigt (wird von Uvicorn gelesen, nicht von der App) |
+| `LOG_DRIVER` | `journald` | Docker-Log-Treiber der App in `compose.yaml`; journald überlebt das Neu-Erzeugen des Containers. Ohne journald auf dem Host: `json-file` (`compose.dev.yaml` setzt das selbst) |
 | `SESSION_SECRET` | – (Pflicht) | Signatur der Session-Cookies |
 | `SESSION_MAX_AGE_HOURS` | `720` | |
 | `API_TOKEN_MAX_DAYS` | `365` | Maximale Laufzeit persönlicher API-Tokens |

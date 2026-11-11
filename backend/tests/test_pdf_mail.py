@@ -186,6 +186,22 @@ def test_send_mail_to_owner_with_pdf_attached(client, smtp):
     assert attachment.get_content().startswith(b"%PDF")
 
 
+def test_viewer_gets_the_mail_not_the_owner(client, smtp):
+    login(client)
+    set_user(email="alice@manner.de")
+    mid = meeting_with_summary()
+    assert client.post(f"/api/meetings/{mid}/shares", json={"username": "bob"}).status_code == 201
+    login(client, "bob")
+    with Session(get_engine()) as db:
+        bob = db.exec(select(User).where(User.username == "bob")).one()
+        bob.email = "bob@manner.de"
+        db.add(bob)
+        db.commit()
+    assert client.post(f"/api/meetings/{mid}/email").status_code == 204
+    ((rcpts, _msg),) = smtp.messages
+    assert rcpts == ["bob@manner.de"]
+
+
 def test_email_endpoint_errors(client, monkeypatch, fake_pdf):
     login(client)
     mid = meeting_with_summary()

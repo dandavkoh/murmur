@@ -10,7 +10,7 @@ from sqlalchemy import update
 from sqlmodel import col, select
 
 from app import mail, pdf
-from app.deps import OwnedMeeting, SessionDep
+from app.deps import CurrentUser, OwnedMeeting, ReadableMeeting, SessionDep
 from app.errors import ApiError, error_responses
 from app.events import broadcaster
 from app.models import Job, JobKind, Meeting, MeetingStatus, Summary
@@ -35,7 +35,7 @@ class SummaryOut(BaseModel):
     response_model=SummaryOut,
     responses=error_responses(401, 404),
 )
-def get_summary(meeting: OwnedMeeting, db: SessionDep) -> Summary:
+def get_summary(meeting: ReadableMeeting, db: SessionDep) -> Summary:
     latest = db.exec(
         select(Summary)
         .where(Summary.meeting_id == meeting.id)
@@ -88,7 +88,7 @@ def regenerate_summary(meeting: OwnedMeeting, db: SessionDep) -> Meeting:
     response_class=FileResponse,
     responses={200: {"content": {"application/pdf": {}}}, **error_responses(401, 404)},
 )
-async def get_summary_pdf(meeting: OwnedMeeting) -> FileResponse:
+async def get_summary_pdf(meeting: ReadableMeeting) -> FileResponse:
     report = await asyncio.to_thread(pdf.load_report, meeting.id)
     if report is None:
         raise ApiError("summary_not_found", "Es gibt noch kein Protokoll.", 404)
@@ -99,14 +99,14 @@ async def get_summary_pdf(meeting: OwnedMeeting) -> FileResponse:
 @router.post(
     "/{meeting_id}/email",
     summary="Send the protocol by mail",
-    description="Sends the latest protocol (HTML + PDF) to the owner's AD mail address, right "
+    description="Sends the latest protocol (HTML + PDF) to the caller's AD mail address, right "
     "now. Errors: 409 `mail_disabled` (no `SMTP_HOST`), 409 `no_email` (no address on the "
     "account), 404 `summary_not_found`, 502 `mail_failed`.",
     status_code=204,
     responses=error_responses(401, 404, 409, 502),
 )
-async def send_summary_mail(meeting: OwnedMeeting) -> None:
+async def send_summary_mail(meeting: ReadableMeeting, user: CurrentUser) -> None:
     try:
-        await mail.send_summary(meeting.id)
+        await mail.send_summary(meeting.id, user.id)
     except mail.MailError as exc:
         raise ApiError(exc.code, exc.message, exc.status) from exc

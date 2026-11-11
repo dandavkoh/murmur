@@ -88,8 +88,9 @@ Grenze: ein Schreiber zur Zeit. Upgrade-Pfad: Postgres über die SQLAlchemy-URL 
 
 | Tabelle | Wichtige Felder | Bemerkung |
 |---|---|---|
-| `user` | `id`, `username` (sAMAccountName, unique, lowercase), `display_name`, `email`, `email_summary` (bool), `created_at`, `last_login_at`, `ad_checked_at` | Wird beim ersten Login angelegt bzw. aktualisiert |
-| `meeting` | `id` (UUID), `owner_id`, `title`, `source` (`live`\|`upload`), `status`, `status_detail`, `progress` (0–1), `error`, `duration_s`, `language`, `created_at`, `finished_at`, `audio_deleted_at`, `live_snapshot` (JSON) | **Jede** Abfrage filtert nach `owner_id` |
+| `user` | `id`, `username` (sAMAccountName, unique, lowercase), `display_name`, `email`, `email_summary` (bool), `created_at`, `last_login_at`, `ad_checked_at` | Wird beim ersten Login angelegt bzw. aktualisiert, außerdem beim Teilen mit einem AD-Nutzer, der sich noch nie angemeldet hat (`last_login_at` bleibt dann leer) |
+| `meeting` | `id` (UUID), `owner_id`, `title`, `source` (`live`\|`upload`), `status`, `status_detail`, `progress` (0–1), `error`, `duration_s`, `language`, `created_at`, `finished_at`, `audio_deleted_at`, `live_snapshot` (JSON) | **Jede** Abfrage filtert nach `owner_id` oder einer Freigabe in `meeting_share` (§8.2) |
+| `meeting_share` | `meeting_id`, `user_id`, `created_at` | Lesende Freigabe eines Meetings an einen anderen Nutzer (§8.2); verschwindet mit Meeting oder Nutzer |
 | `audio_part` | `meeting_id`, `idx`, `mime`, `next_seq`, `bytes`, `closed` | Ein Part = eine ununterbrochene MediaRecorder-Session oder ein Upload |
 | `segment` | `meeting_id`, `idx`, `start_s`, `end_s`, `speaker` (Label `A`, `B` …), `text` | Finales Transkript |
 | `speaker` | `meeting_id`, `label`, `name`, `suggested_name`, `suggestion_reason` | Mapping Label → Name |
@@ -124,7 +125,7 @@ Fremde oder unbekannte Meeting-IDs ergeben **immer 404**, nie 403, damit sich ke
 | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | Session |
 | `GET /me/settings` · `PATCH /me/settings` | z. B. `email_summary` |
 | `GET /me/tokens` · `POST /me/tokens` · `DELETE /me/tokens/{id}` | API-Tokens verwalten (Klartext nur einmal in der `POST`-Antwort) |
-| `GET /meetings?q=&cursor=` | Eigene Meetings, neueste zuerst |
+| `GET /meetings?q=&cursor=` | Eigene und mit mir geteilte Meetings, neueste zuerst; `role` (`owner`\|`viewer`) und `owner_name` je Meeting |
 | `POST /meetings` | Anlegen (`source`, `title?`, `mime`) |
 | `GET/PATCH/DELETE /meetings/{id}` | Detail, Titel ändern, löschen (inkl. Audio) |
 | `GET /meetings/{id}/parts/{part}` | Upload-Stand (`next_seq`), für Wiederaufnahme |
@@ -137,7 +138,8 @@ Fremde oder unbekannte Meeting-IDs ergeben **immer 404**, nie 403, damit sich ke
 | `GET/PUT /meetings/{id}/speakers` | Sprecher-Mapping lesen/setzen |
 | `GET /meetings/{id}/summary` · `POST …/summary/regenerate` | Protokoll |
 | `GET /meetings/{id}/summary.pdf` · `POST …/email` | PDF / Mail (erneut) senden |
-| `GET /directory/search?q=` | AD-Namenssuche für die Sprecherzuordnung |
+| `GET/POST /meetings/{id}/shares` · `DELETE …/shares/{username}` | Freigaben auflisten, anlegen, entziehen (§8.2) |
+| `GET /directory/search?q=` | AD-Namenssuche für Sprecherzuordnung und Teilen (`username`, `name`, `email`) |
 
 **Chunk-Protokoll:**
 - `seq == next_seq`: Der Server hängt den Chunk an und antwortet `200 {next_seq}`.
@@ -150,7 +152,7 @@ Datei-Uploads nutzen dasselbe Protokoll mit 5-MB-Slices. Dadurch sind große Upl
 
 ## 5. Transkription (murmur-asr)
 
-`murmur-asr` ist der eigene Erkennungsdienst (Ordner `asr/`, eigenes Image, faster-whisper + pyannote). Er läuft separat auf einem GPU-Host (bei uns `mai:9022`) und kann genau das, was Murmur braucht: Transkript mit Sprechern (bis `ASR_MAX_SPEAKERS`, z. B. 8) und Sprache, Fortschritt, Live-Vorschau. Betrieb, Hardware und Konfiguration: [asr.md](asr.md); interne API und Verfahren: [roadmap-asr.md](roadmap-asr.md#zielbild-murmur-asr). Bis Phase asr04 lief hier WhisperLiveKit (Historie in §14).
+`murmur-asr` ist der eigene Erkennungsdienst (Ordner `asr/`, eigenes Image, faster-whisper + pyannote). Er läuft separat auf einem GPU-Host (bei uns `mai:9022`) und kann genau das, was Murmur braucht: Transkript mit Sprechern (bis `ASR_MAX_SPEAKERS`, z. B. 8) und Sprache, Fortschritt, Live-Vorschau. Betrieb, Hardware und Konfiguration: [asr.md](asr.md). Bis Phase asr04 lief hier WhisperLiveKit (Historie in §14).
 
 Murmur nutzt drei Routen (Client: `backend/app/asr.py`, Live: `backend/app/live.py`):
 - **`POST /v1/transcribe?language=…`:** Audio als Request-Body, Antwort NDJSON: `progress` (`stage` `queued`|`transcribe`|`diarize`, `done_s`, `total_s`), dann `result` (`language`, `duration_s`, `segments[]` mit `start_s`, `end_s`, `speaker` als Zahl ab 0, `text`) oder `error`.
@@ -251,9 +253,9 @@ finish ─► transcribe ─► speakers ─► summarize ─► email (falls ak
   - Passwörter werden **nie** gespeichert oder geloggt.
 - **Dev-Modus:** `AUTH_MODE=dev` mit `DEV_USERS=alice:alice,bob:bob` für lokale Entwicklung ohne AD. Beim Start erscheint eine laute Warnung im Log. Der Modus ist in Produktion nicht vorgesehen.
 - **Ownership:**
-  - Eine einzige FastAPI-Dependency `owned_meeting(id, user)` lädt Meetings, **alle** Meeting-Routen nutzen sie.
-  - Listen filtern immer nach `owner_id`.
-  - Tests prüfen für jede Route, dass ein fremder Nutzer 404 bekommt.
+  - Zwei FastAPI-Dependencies laden Meetings, **alle** Meeting-Routen nutzen eine davon: `owned_meeting(id, user)` für alles, was ein Meeting ändert, `readable_meeting(id, user)` für lesende Routen (Owner **oder** Freigabe, §8.2).
+  - Listen filtern immer nach `owner_id` bzw. einer Freigabe.
+  - Tests prüfen für jede Route, dass ein fremder Nutzer 404 bekommt und ein Viewer nur die lesenden Routen erreicht.
 - **Login-Bremse:** einfache In-Memory-Sperre pro Benutzername nach 5 Fehlversuchen für 5 Minuten.
 - **Hinweis:** `LDAP_USE_TLS=false` auf Port 389 überträgt Passwörter im Klartext im LAN. Empfohlen wird LDAPS (636) oder StartTLS. Beides ist über `.env` konfigurierbar; der Start loggt eine Warnung, solange TLS aus ist. Stand v1.0: Der DC bietet weder LDAPS noch StartTLS an (kein DC-Zertifikat), s. §14.
 - **Cookie `Secure`:** immer gesetzt, nur `AUTH_MODE=dev` auf `localhost` lässt es weg (der Host-Header kommt vom Client).
@@ -285,6 +287,19 @@ curl -s -H "$H" https://murmur.manner.local/api/meetings/$ID/summary
 ```
 
 Ein Gerät, das live streamen will, nutzt dasselbe Chunk-Protokoll wie die PWA mit `source=live`.
+
+### 8.2 Meetings teilen (lesend)
+
+Der Owner kann ein Meeting mit anderen AD-Nutzern teilen (`SHARING_ENABLED`, Default `true`). Ein Viewer hat nur Lesezugriff:
+
+- **Darf:** Meeting-Detail, Transkript, Sprecher-Liste (für die Namen), Protokoll, PDF, Audio (solange vorhanden), Live-Status (SSE) und `POST …/email`. Die Mail geht an **den Aufrufer**, nicht an den Owner.
+- **Darf nicht:** Titel ändern, Sprecher benennen, Protokoll neu erzeugen, Wiederholen, Löschen, Audio hochladen, Freigaben sehen oder vergeben. Diese Routen bleiben auf `owned_meeting` und antworten einem Viewer mit 404.
+- **Freigeben:** `POST /meetings/{id}/shares {"username": "jdoe"}` (nur Owner). Das Backend sucht den Nutzer per Service-Bind im AD (aktiv, in `LDAP_REQUIRED_GROUP`) und legt ihn bei Bedarf in `user` an. Teilen klappt also auch mit Kollegen, die Murmur noch nie geöffnet haben. Doppeltes Teilen ist idempotent.
+- **Entziehen:** `DELETE /meetings/{id}/shares/{username}`. Der Owner entzieht jede Freigabe, ein Viewer kann nur sich selbst entfernen.
+- **Abschalten:** Mit `SHARING_ENABLED=false` antworten die Share-Routen 409 `sharing_disabled`, und Freigaben wirken nicht mehr. Sie bleiben aber gespeichert und gelten nach dem Wiedereinschalten wieder.
+- **Kennzeichnung:** `MeetingOut.role` ist `viewer` und `owner_name` gesetzt; die PWA blendet dann den Sprecher-Tab, die Titelbearbeitung, „Neu generieren“ und „Wiederholen“ aus.
+
+Bewusst weggelassen: Schreibrechte für Viewer, Benachrichtigung beim Teilen, öffentliche Links.
 
 Bewusst weggelassen: Webhooks/Callbacks bei Fertigstellung (Polling und SSE reichen; nachrüstbar als `callback_url` am Meeting), getrennte Service-Accounts ohne AD-Nutzer und Token-Scopes. Alle drei kommen erst, wenn ein konkreter Client sie braucht.
 
@@ -373,6 +388,7 @@ Die vollständige, kommentierte Vorlage ist `.env.example` und wird in `backend0
 | `AUDIO_RETENTION_DAYS` | `30` | `0` = nie |
 | `STALE_RECORDING_HOURS` | `12` | |
 | `MAX_UPLOAD_MB` | `2048` | |
+| `SHARING_ENABLED` | `true` | Meetings lesend mit anderen AD-Nutzern teilen (§8.2); `false` schaltet Teilen ab, ohne Freigaben zu löschen |
 | `SMTP_HOST` | – | Leer = Mail deaktiviert |
 | `SMTP_PORT` | `587` | |
 | `SMTP_USER` / `SMTP_PASSWORD` | – | |
@@ -390,7 +406,7 @@ murmur/
 ├─ .env.example  .gitignore
 ├─ Dockerfile  compose.yaml  compose.dev.yaml  Caddyfile
 ├─ .vscode/                 # extensions, launch, tasks, settings
-├─ docs/                    # vision, architecture, roadmaps
+├─ docs/                    # vision, architecture, operations
 ├─ asr/                    # murmur-asr: eigener Transkriptionsdienst (eigenes Image, GPU-Host)
 ├─ e2e/                     # Playwright gegen Vite + Backend mit fake_asr
 ├─ backend/
@@ -442,10 +458,11 @@ murmur/
 | 2026-11-04 | Audio-Retention löscht `done` **und** `failed` Meetings; `GET /health?deep=1` antwortet 503, wenn DB/WLK/LLM fehlt; Größenlimit für Nicht-Chunk-Anfragen (1 MB) per ASGI-Middleware und Caddy; OpenAPI führt `BearerAuth` und `CookieAuth` als Security-Schemata | backend10: ein fehlgeschlagenes Meeting, dessen Audio weg ist, antwortet auf `retry` bereits mit 410 `audio_deleted`; ein Load-Balancer-Healthcheck braucht einen Statuscode statt Body-Auswertung |
 | 2026-11-05 | PWA-Update per `registerType: 'prompt'` statt `autoUpdate`; Offline-Start öffnet die App ohne `/auth/me`-Antwort; `GET /config` liefert zusätzlich `audio_retention_days` (additiv, nicht breaking) | frontend09: Ein automatischer Reload könnte eine Aufnahme abbrechen; Aufnahme muss offline starten können; Settings zeigen die Aufbewahrungsdauer |
 | 2026-11-05 | WLK-Server mit `--backend faster-whisper --backend-policy localagreement`, `medium`, Sortformer, `--log-level INFO` (Anleitung `docs/whisperlivekit.md`, mit asr05 gelöscht, steht in der Git-Historie). Transkript gilt zusätzlich als verdächtig, wenn die Segmente < 50 % der Dauer abdecken (statt nur „Ende des letzten Segments“) oder ein Segment ≥ 120 s mit < 1 Zeichen/s vorkommt | integration03: Mit dem WLK-Default `simulstreaming` (Modell doppelt geladen, Beam 5) lief die geteilte 10-GB-GPU laufend in `CUDA out of memory`; WLK verwarf dabei Text stillschweigend (3-h-Lauf: ~6 % Text bei lückenlosen Zeitstempeln). Mit LocalAgreement halber GPU-Speicher, 0 OOM, Ergebnisse reproduzierbar. Die alte Prüfung hatte beide Verlustmuster akzeptiert. |
-| 2026-11-05 | v1.0-Härtung: Security-Header und CSP in Caddy; 1-MB-Limit gilt für alles außer dem Chunk-PUT (vorher: jeder PUT ausgenommen, also auch `PUT /speakers`) und Anfragen ohne `Content-Length` werden dort abgewiesen; `Secure`-Cookie hängt am Auth-Modus statt am Host-Header; `scripts/restore.sh` | integration04: Security-Review. Bewusst offen (LOW/MEDIUM, begründet in roadmap-integration.md): kein serverseitiger Logout, Login-Bremse nur pro Benutzername, Upload-Budget pro Part statt pro Meeting gesperrt |
+| 2026-11-05 | v1.0-Härtung: Security-Header und CSP in Caddy; 1-MB-Limit gilt für alles außer dem Chunk-PUT (vorher: jeder PUT ausgenommen, also auch `PUT /speakers`) und Anfragen ohne `Content-Length` werden dort abgewiesen; `Secure`-Cookie hängt am Auth-Modus statt am Host-Header; `scripts/restore.sh` | integration04: Security-Review. Bewusst offen (LOW/MEDIUM): kein serverseitiger Logout, Login-Bremse nur pro Benutzername, Upload-Budget pro Part statt pro Meeting gesperrt |
 | 2026-11-05 | LDAP bleibt vorerst ohne TLS (Port 389) | Geprüft: Der DC `192.168.136.2` beantwortet weder LDAPS (636, Verbindungsabbruch) noch StartTLS („unavailable“), es fehlt ein DC-Zertifikat. Murmur unterstützt beides (`LDAP_USE_TLS=true`, Zertifikatsprüfung `CERT_REQUIRED`); Umstellung, sobald die IT ein Zertifikat ausrollt. Bis dahin Warnung beim Start; das Risiko (Klartext-Passwörter im internen LAN) trägt der Betreiber |
-| 2026-11-06 | **Geplant:** eigener Dienst `murmur-asr` (faster-whisper + pyannote, eigenes Image) ersetzt WLK; finale Transkription als Batch-HTTP (NDJSON-Fortschritt) statt gedrosseltem WS; Live-Vorschau per eigenem WS mit Online-Sprecher-Clustering; `ASR_MAX_SPEAKERS` (Default 4). Umsetzung erst nach Spike asr01 | Sortformer hat fest 4 Sprecher; diart in WLK defekt (Test: 2 statt 8 Sprecher, ~35 % Text, globale Instanz für alle Sessions); WLK-Image 23 GB (NeMo). Plan: [roadmap-asr.md](roadmap-asr.md) |
-| 2026-11-06 | **asr01: weiter mit murmur-asr** (vom Nutzer bestätigt). Pipeline: faster-whisper 1.2.1 `medium` (`condition_on_previous_text=False`, Silero-VAD-Default, robuste Spracherkennung) + pyannote.audio 4.0.7 `speaker-diarization-community-1` (CC-BY-4.0, gated). Image auf `python:3.12-slim` + ffmpeg, CUDA-Bibliotheken aus den torch-Wheels (Spike-Image 13 GB statt 23,3 GB auf der Platte) | Messung auf generierten de/en/fr-Meetings mit 2–8 Sprechern, gleiche Dateien wie WLK ([roadmap-asr.md](roadmap-asr.md#asr01--spike-qualität-ressourcen-bibliotheksstand)): Wort→Sprecher bei ≤ 4 Sprechern 0,97–0,99 statt 0,90–0,96, bei 6–8 Sprechern 0,81–0,99 statt 0,50–0,71 (≥ 5 Sprecher getrennt); Abdeckung und WER in 14 bzw. 15 von 16 Dateien ≥ WLK, Ausreißer innerhalb der Lauf-zu-Lauf-Streuung beider Seiten; Sprache de/en/fr immer richtig, WLK liefert über `/asr` gar keine; 2 h in 4,6 min statt 32 min. Bekannte Grenzen: zwei extrem ähnliche Stimmen (Fixture `tts_meeting.ogg`) trennt pyannote nicht, Sortformer schon; GPU im Parallelbetrieb mit WLK eng (Spitze 9,7 von 10 GB); synthetische Stimmen, Alltagsqualität erst nach der direkten Umstellung in asr05 |
+| 2026-11-06 | **Geplant:** eigener Dienst `murmur-asr` (faster-whisper + pyannote, eigenes Image) ersetzt WLK; finale Transkription als Batch-HTTP (NDJSON-Fortschritt) statt gedrosseltem WS; Live-Vorschau per eigenem WS mit Online-Sprecher-Clustering; `ASR_MAX_SPEAKERS` (Default 4). Umsetzung erst nach Spike asr01 | Sortformer hat fest 4 Sprecher; diart in WLK defekt (Test: 2 statt 8 Sprecher, ~35 % Text, globale Instanz für alle Sessions); WLK-Image 23 GB (NeMo) |
+| 2026-11-06 | **asr01: weiter mit murmur-asr** (vom Nutzer bestätigt). Pipeline: faster-whisper 1.2.1 `medium` (`condition_on_previous_text=False`, Silero-VAD-Default, robuste Spracherkennung) + pyannote.audio 4.0.7 `speaker-diarization-community-1` (CC-BY-4.0, gated). Image auf `python:3.12-slim` + ffmpeg, CUDA-Bibliotheken aus den torch-Wheels (Spike-Image 13 GB statt 23,3 GB auf der Platte) | Messung auf generierten de/en/fr-Meetings mit 2–8 Sprechern, gleiche Dateien wie WLK: Wort→Sprecher bei ≤ 4 Sprechern 0,97–0,99 statt 0,90–0,96, bei 6–8 Sprechern 0,81–0,99 statt 0,50–0,71 (≥ 5 Sprecher getrennt); Abdeckung und WER in 14 bzw. 15 von 16 Dateien ≥ WLK, Ausreißer innerhalb der Lauf-zu-Lauf-Streuung beider Seiten; Sprache de/en/fr immer richtig, WLK liefert über `/asr` gar keine; 2 h in 4,6 min statt 32 min. Bekannte Grenzen: zwei extrem ähnliche Stimmen (Fixture `tts_meeting.ogg`) trennt pyannote nicht, Sortformer schon; GPU im Parallelbetrieb mit WLK eng (Spitze 9,7 von 10 GB); synthetische Stimmen, Alltagsqualität erst nach der direkten Umstellung in asr05 |
 | 2026-11-06 | **Kein Parallelbetrieb WLK/murmur-asr:** asr05 stellt Murmur direkt um; WLK wird gestoppt und erst nach Nutzerfreigabe gelöscht, bis dahin Rückweg (altes Murmur-Image + WLK-Container) | Entscheidung des Nutzers. Folge: Echte Aufnahmen werden nicht mehr gegen WLK verglichen, der Qualitätsnachweis gegenüber WLK beruht auf den generierten Testdaten (asr01–asr04); echte Meetings werden nach der Umstellung stichprobenartig geprüft |
 | 2026-11-06 | **asr04: Murmur nutzt murmur-asr statt WLK.** Finale Transkription per `POST /v1/transcribe` (ffmpeg-Stream als Body, NDJSON-Fortschritt), Live-Vorschau per `WS /v1/live`; Drosselung, Rückstau-Logik und die Neuanforderung „verdächtiger“ Transkripte entfallen, Fehler laufen über die Job-Retries. Konfiguration `ASR_BASE_URL`/`ASR_LANGUAGE`/`ASR_API_KEY` (`WLK_BASE_URL`/`WLK_LANGUAGE` bleiben als Aliase lesbar). **Breaking im öffentlichen Antwortfeld:** `GET /api/health?deep=1` meldet die Prüfung als `checks.asr` statt `checks.wlk` | Der Dienst rechnet die Datei am Stück (durchgängige Sprecher, kein Überlastrisiko wie beim WLK-WS), daher ist die WLK-Schutzlogik überflüssig. Der Feldname folgt dem Dienst; Clients, die `checks.wlk` lesen, müssen auf `checks.asr` umstellen (Statuscode 200/503 unverändert) |
 | 2026-11-06 | **asr05: WhisperLiveKit entfernt.** Submodul `external/WhisperLiveKit` und `docs/whisperlivekit.md` gelöscht (Ersatz: [asr.md](asr.md)); Compose-Profil `asr` baut `asr/` (Dienst `asr`, `ASR_BASE_URL=http://asr:8000`). Produktiv direkter Wechsel auf `mai:9022` ohne Parallelbetrieb, WLK auf `mai` erst gestoppt, nach Nutzerfreigabe gelöscht | murmur-asr ist in allen Messungen (asr01–asr04) gleichwertig oder besser und kann > 4 Sprecher; ein zweiter Dienst kostete nur GPU-Speicher und Pflege. Klonen braucht keine Submodule und kein `core.longpaths` mehr |
+| 2026-11-09 | **Lesendes Teilen von Meetings** (`meeting_share`, `readable_meeting` neben `owned_meeting`, `SHARING_ENABLED`). Additiv, nicht breaking: `MeetingOut` bekommt `role`/`owner_name`, `GET /meetings` liefert auch geteilte Meetings, `DirectoryHit` bekommt `username`, `GET /config` bekommt `sharing_enabled`. `POST …/email` mailt an den Aufrufer statt an den Owner (für den Owner unverändert) | Nutzerwunsch: Protokolle mit Kollegen teilen, ohne dass diese etwas ändern können. Teilen mit jedem aktiven AD-Konto, auch ohne vorherigen Login; ein Viewer sieht die Sprechernamen, benennt aber nicht um |

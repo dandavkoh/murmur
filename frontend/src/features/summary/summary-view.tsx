@@ -31,9 +31,11 @@ interface Props {
   /** Segment idx → start second; a reference without a known segment gets no chip. */
   starts: ReadonlyMap<number, number>;
   onJump: (segmentIdx: number) => void;
+  /** Shared meeting (viewer): everything except regenerating the minutes. */
+  readOnly?: boolean;
 }
 
-export function SummaryView({ meetingId, title, names, starts, onJump }: Props) {
+export function SummaryView({ meetingId, title, names, starts, onJump, readOnly }: Props) {
   const { t } = useTranslation();
   const { data, isPending, error } = useSummary(meetingId, true);
   const [animate] = useState(() => !revealed.has(meetingId));
@@ -101,7 +103,13 @@ export function SummaryView({ meetingId, title, names, starts, onJump }: Props) 
 
   return (
     <div className="space-y-6">
-      <Actions meetingId={meetingId} title={title} content={c} names={names} />
+      <Actions
+        meetingId={meetingId}
+        title={title}
+        content={c}
+        names={names}
+        canRegenerate={!readOnly}
+      />
       {sections.map((s, i) => (
         <Block key={s.id} id={s.id} index={i} animate={animate}>
           {s.body}
@@ -218,11 +226,13 @@ function Actions({
   title,
   content,
   names,
+  canRegenerate,
 }: {
   meetingId: string;
   title: string;
   content: SummaryContent;
   names: SpeakerNames;
+  canRegenerate: boolean;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -305,10 +315,12 @@ function Actions({
         <Copy className="size-4" aria-hidden />
         {t("summary.copy")}
       </Button>
-      <Button variant="ghost" onClick={() => setConfirming(true)}>
-        <RefreshCw className="size-4" aria-hidden />
-        {t("summary.regenerate")}
-      </Button>
+      {canRegenerate && (
+        <Button variant="ghost" onClick={() => setConfirming(true)}>
+          <RefreshCw className="size-4" aria-hidden />
+          {t("summary.regenerate")}
+        </Button>
+      )}
       <Dialog
         open={confirming}
         onClose={() => setConfirming(false)}

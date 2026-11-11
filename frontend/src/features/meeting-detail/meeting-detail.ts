@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import type { components } from "../../lib/api-types";
 import { namesOf, type SpeakerNames } from "../../lib/speakers";
@@ -9,10 +9,14 @@ import { summaryKey } from "../summary/summary";
 
 export type Segment = components["schemas"]["SegmentOut"];
 export type Speaker = components["schemas"]["SpeakerOut"];
-type DirectoryHit = components["schemas"]["DirectoryHit"];
+export type DirectoryHit = components["schemas"]["DirectoryHit"];
+export type Share = components["schemas"]["ShareOut"];
 
 const transcriptKey = (id: string) => ["transcript", id] as const;
 const speakersKey = (id: string) => ["speakers", id] as const;
+const sharesKey = (id: string) => ["shares", id] as const;
+const DIRECTORY_MIN_CHARS = 2;
+const DIRECTORY_DEBOUNCE_MS = 250;
 
 export function useMeeting(id: string) {
   return useQuery(meetingQuery(id));
@@ -101,5 +105,53 @@ export function useRetryMeeting(id: string) {
   });
 }
 
-export const searchDirectory = (q: string, signal: AbortSignal) =>
+const searchDirectory = (q: string, signal: AbortSignal) =>
   api<DirectoryHit[]>(`/directory/search?q=${encodeURIComponent(q)}`, { signal });
+
+/** Directory hits for what the user is typing. The list is a convenience: errors just mean no suggestions. */
+export function useDirectory(term: string): DirectoryHit[] {
+  const [debounced, setDebounced] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(term.trim()), DIRECTORY_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [term]);
+  const enabled = debounced.length >= DIRECTORY_MIN_CHARS;
+  const { data } = useQuery({
+    queryKey: ["directory", debounced],
+    queryFn: ({ signal }) => searchDirectory(debounced, signal),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  return enabled ? (data ?? []) : [];
+}
+
+export function useShares(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: sharesKey(id),
+    queryFn: () => api<Share[]>(`/meetings/${id}/shares`),
+    enabled,
+  });
+}
+
+export function useAddShare(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (username: string) =>
+      api<Share>(`/meetings/${id}/shares`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username }),
+      }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: sharesKey(id) }),
+  });
+}
+
+export function useRemoveShare(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (username: string) =>
+      api<void>(`/meetings/${id}/shares/${encodeURIComponent(username)}`, { method: "DELETE" }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: sharesKey(id) }),
+  });
+}

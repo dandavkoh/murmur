@@ -15,7 +15,8 @@ export function Input({ label, hint, error, id, className, ...rest }: InputProps
   const noteId = `${inputId}-note`;
   const note = error ?? hint;
   return (
-    <div className={cx("flex flex-col gap-1.5", className)}>
+    // min-w-0: in a flex row the native <input>'s intrinsic width (~20ch) would push siblings out.
+    <div className={cx("flex min-w-0 flex-col gap-1.5", className)}>
       <label htmlFor={inputId} className="text-sm font-medium">
         {label}
       </label>

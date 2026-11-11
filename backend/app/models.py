@@ -95,6 +95,16 @@ class Meeting(SQLModel, table=True):
     live_snapshot: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
 
 
+class MeetingShare(SQLModel, table=True):
+    """Read-only access of another user to a meeting (architecture.md §8)."""
+
+    __tablename__ = "meeting_share"
+
+    meeting_id: str = Field(sa_column=_fk("meeting.id", primary_key=True))
+    user_id: int = Field(sa_column=_fk("user.id", primary_key=True, index=True))
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class AudioPart(SQLModel, table=True):
     __tablename__ = "audio_part"
 

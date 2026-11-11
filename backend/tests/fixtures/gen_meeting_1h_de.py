@@ -97,7 +97,7 @@ BLOCKS = [
     ),
 ]
 
-# What a faithful protocol must contain / must not contain (checked by hand, see roadmap notes)
+# What a faithful protocol must contain / must not contain (checked by hand)
 TRUTH = {
     "decisions": [
         "go-live 15 December",

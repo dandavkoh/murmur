@@ -1,4 +1,4 @@
-import { Pencil } from "lucide-react";
+import { Pencil, Users } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -11,7 +11,9 @@ import { ApiError } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { formatDate, formatDuration } from "../../lib/format";
 import { type Meeting, useRenameMeeting } from "../meetings/meetings";
+import { SharedBy } from "../meetings/shared-by";
 import { SummaryView } from "../summary/summary-view";
+import { useConfig } from "../upload/use-file-upload";
 import { AudioBar } from "./audio-bar";
 import {
   hasTranscript,
@@ -21,12 +23,15 @@ import {
   useSpeakers,
   useTranscript,
 } from "./meeting-detail";
+import { ShareSheet } from "./share-sheet";
 import { SpeakersTab } from "./speakers-tab";
 import { StatusTimeline } from "./status-timeline";
 import { TranscriptTab } from "./transcript-tab";
 
 const TABS = ["protocol", "transcript", "speakers"] as const;
 type Tab = (typeof TABS)[number];
+/** Viewers of a shared meeting cannot rename speakers, so they do not get that tab. */
+const VIEWER_TABS: readonly Tab[] = ["protocol", "transcript"];
 const TITLE_MAX = 200;
 
 export function MeetingDetailPage() {
@@ -56,7 +61,9 @@ function Detail({ meeting }: { meeting: Meeting }) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
-  const tab: Tab = TABS.find((x) => x === requested) ?? "protocol";
+  const viewer = meeting.role === "viewer";
+  const tabs: readonly Tab[] = viewer ? VIEWER_TABS : TABS;
+  const tab: Tab = tabs.find((x) => x === requested) ?? "protocol";
   const ready = hasTranscript(meeting.status);
   const transcript = useTranscript(meeting.id, ready);
   const speakers = useSpeakers(meeting.id, ready);
@@ -90,7 +97,7 @@ function Detail({ meeting }: { meeting: Meeting }) {
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
-    const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length] ?? tab;
+    const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length] ?? tab;
     setParams({ tab: next }, { replace: true });
     document.getElementById(`tab-${next}`)?.focus();
   };
@@ -108,7 +115,7 @@ function Detail({ meeting }: { meeting: Meeting }) {
         aria-label={t("detail.tabs")}
         className="flex gap-1 rounded-control bg-surface-2 p-1"
       >
-        {TABS.map((x) => (
+        {tabs.map((x) => (
           <button
             key={x}
             id={`tab-${x}`}
@@ -138,6 +145,7 @@ function Detail({ meeting }: { meeting: Meeting }) {
               names={names}
               starts={starts}
               onJump={jump}
+              readOnly={viewer}
             />
           ) : (
             <NotYet />
@@ -156,6 +164,7 @@ function Detail({ meeting }: { meeting: Meeting }) {
             <NotYet />
           ))}
         {tab === "speakers" &&
+          !viewer &&
           (ready ? (
             <SpeakersTab
               meetingId={meeting.id}
@@ -181,7 +190,10 @@ function Header({ meeting }: { meeting: Meeting }) {
   const { t } = useTranslation();
   const toast = useToast();
   const rename = useRenameMeeting();
+  const config = useConfig();
+  const viewer = meeting.role === "viewer";
   const [editing, setEditing] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [title, setTitle] = useState(meeting.title);
 
   const save = (e: FormEvent) => {
@@ -221,20 +233,36 @@ function Header({ meeting }: { meeting: Meeting }) {
           <h1 className="min-w-0 flex-1 break-words font-display text-2xl font-semibold">
             {meeting.title}
           </h1>
-          <button
-            type="button"
-            aria-label={t("meetings.rename")}
-            onClick={() => {
-              setTitle(meeting.title);
-              setEditing(true);
-            }}
-            className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-text"
-          >
-            <Pencil className="size-4" aria-hidden />
-          </button>
+          {!viewer && config.data?.sharing_enabled && (
+            <button
+              type="button"
+              aria-label={t("share.open")}
+              onClick={() => setSharing(true)}
+              className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-text"
+            >
+              <Users className="size-4" aria-hidden />
+            </button>
+          )}
+          {!viewer && (
+            <button
+              type="button"
+              aria-label={t("meetings.rename")}
+              onClick={() => {
+                setTitle(meeting.title);
+                setEditing(true);
+              }}
+              className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-text"
+            >
+              <Pencil className="size-4" aria-hidden />
+            </button>
+          )}
         </div>
       )}
+      {!viewer && (
+        <ShareSheet meetingId={meeting.id} open={sharing} onClose={() => setSharing(false)} />
+      )}
       <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
+        {viewer && <SharedBy name={meeting.owner_name} />}
         <span>{formatDate(meeting.created_at)}</span>
         {meeting.duration_s != null && (
           <span className="tabular-nums">{formatDuration(meeting.duration_s)}</span>

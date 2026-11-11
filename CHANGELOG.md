@@ -2,7 +2,7 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/). Die REST-API (`/api`, OpenAPI unter `/docs`) ist öffentlicher Vertrag: Breaking Changes nur mit neuer Major-Version und Eintrag in [architecture.md §14](docs/architecture.md#14-entscheidungen-log).
 
-## [0.0.1] – 2026-11-06
+## [0.0.1] – 2026-11-11
 
 Erste Version.
 
@@ -14,7 +14,9 @@ Erste Version.
 - **Sprecher**: umbenennen, Namensvorschläge vom LLM (nur Namen, die im Transkript vorkommen), AD-Namenssuche.
 - **Protokoll** per LLM (LiteLLM, anbieterneutral) mit Zusammenfassung, Themen, Beschlüssen, Aufgaben (wer/bis wann), offenen Punkten und nächsten Schritten. Lange Meetings laufen per Map-Reduce. Jeder Eintrag verweist auf Transkriptstellen, unbelegte Einträge werden im Code verworfen, erfundene Fristen und Verantwortliche entfernt. Neu generieren erzeugt eine neue Version.
 - **PDF** (WeasyPrint) und **Mail** mit PDF-Anhang, automatisch nach dem ersten Protokoll (Opt-in) oder manuell.
-- **Übersicht** aller eigenen Meetings mit Suche, Status, Live-Updates per SSE und „Erneut versuchen“.
+- **Teilen** (lesend) mit anderen AD-Nutzern, auch ohne vorherige Anmeldung: Viewer sehen Protokoll, Transkript, PDF und Audio und können sich das Protokoll mailen, ändern aber nichts. Abschaltbar mit `SHARING_ENABLED=false` (Freigaben bleiben gespeichert).
+- **Audio-Wiedergabe** auf iOS: WebM-Aufnahmen werden einmalig nach M4A umgewandelt.
+- **Übersicht** aller eigenen und geteilten Meetings mit Suche, Status, Live-Updates per SSE und „Erneut versuchen“.
 - **Aufbewahrung**: Audio wird nach `AUDIO_RETENTION_DAYS` gelöscht, Transkript und Protokoll bleiben. Hängengebliebene Aufnahmen werden nach `STALE_RECORDING_HOURS` abgeschlossen.
 - **Anmeldung** mit AD/LDAP (optional Gruppenpflicht) und persönliche **API-Tokens** für externe Clients (Cookie und Bearer gleichwertig). Fremde Meetings ergeben immer 404.
 - **UI** in Englisch und Deutsch, Light- und Dark-Modus, installierbare PWA mit Update-Hinweis statt Auto-Reload.

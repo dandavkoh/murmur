@@ -229,7 +229,9 @@ def test_me_settings_get_and_patch(client):
 def test_directory_search_needs_login_and_min_length(client):
     assert client.get("/api/directory/search?q=al").status_code == 401
     login(client)
-    assert client.get("/api/directory/search?q=al").json() == [{"name": "Alice", "email": None}]
+    assert client.get("/api/directory/search?q=al").json() == [
+        {"username": "alice", "name": "Alice", "email": None}
+    ]
     r = client.get("/api/directory/search?q=a")
     assert r.status_code == 422 and err_code(r) == "validation_error"
 
@@ -339,8 +341,8 @@ def test_ldap_account_active_and_directory_search(ldap):
     assert auth.account_active("jdoe") is True
     assert auth.account_active("off") is False
     assert auth.account_active("ghost") is False
-    assert [(e.name, e.email) for e in auth.search_directory("doe")] == [
-        ("Jane Doe", "jane@example.com")
+    assert [(e.username, e.name, e.email) for e in auth.search_directory("doe")] == [
+        ("jdoe", "Jane Doe", "jane@example.com")
     ]
     assert auth.search_directory("boarded") == []  # disabled accounts are hidden
 
@@ -349,3 +351,9 @@ def test_ldap_unreachable_is_503(client, ldap, monkeypatch):
     monkeypatch.setattr(get_settings(), "ldap_app_password", "wrong-service-pw")
     r = login(client, "jdoe", "s3cret")
     assert r.status_code == 503 and err_code(r) == "directory_unavailable"
+
+
+def test_ldap_find_identity_without_password(ldap):
+    assert auth.find_identity(" JDoe ") == auth.Identity("jdoe", "Jane Doe", "jane@example.com")
+    assert auth.find_identity("off") is None  # disabled
+    assert auth.find_identity("ghost") is None

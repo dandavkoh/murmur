@@ -22,6 +22,7 @@ DEEP_CHECK_TIMEOUT_S = 3.0
 class ConfigOut(BaseModel):
     mail_enabled: bool = Field(description="True if SMTP is configured (PDF can be e-mailed)")
     max_upload_mb: int = Field(description="Maximum audio size per meeting in MB")
+    sharing_enabled: bool = Field(description="True if meetings can be shared with other users")
     audio_retention_days: int = Field(
         description="Audio of finished meetings is deleted after this many days; 0 = kept forever"
     )
@@ -40,6 +41,7 @@ def get_config() -> ConfigOut:
     return ConfigOut(
         mail_enabled=bool(settings.smtp_host),
         max_upload_mb=settings.max_upload_mb,
+        sharing_enabled=settings.sharing_enabled,
         audio_retention_days=settings.audio_retention_days,
     )
 

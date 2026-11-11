@@ -1,4 +1,4 @@
-"""murmur-asr: GET /health, POST /v1/transcribe, WS /v1/live (docs/roadmap-asr.md, "API")."""
+"""murmur-asr: GET /health, POST /v1/transcribe, WS /v1/live (docs/asr.md, "Technik")."""
 
 import asyncio
 import hmac

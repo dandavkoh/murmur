@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session, col, select
 
-from app.deps import OwnedMeeting, SessionDep
+from app.deps import OwnedMeeting, ReadableMeeting, SessionDep
 from app.errors import ApiError, error_responses
 from app.models import Segment, Speaker
 from app.speakers import MAX_NAME_LEN, clean_name
@@ -70,7 +70,7 @@ def _speakers_out(meeting_id: str, db: Session) -> list[SpeakerOut]:
     response_model=list[SpeakerOut],
     responses=error_responses(401, 404),
 )
-def get_speakers(meeting: OwnedMeeting, db: SessionDep) -> list[SpeakerOut]:
+def get_speakers(meeting: ReadableMeeting, db: SessionDep) -> list[SpeakerOut]:
     return _speakers_out(meeting.id, db)
 
 

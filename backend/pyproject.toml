@@ -1,6 +1,6 @@
 [project]
 name = "murmur-backend"
-version = "2.0.1"
+version = "0.0.1"
 description = "Murmur backend: meeting transcription and minutes"
 requires-python = ">=3.13,<3.14"
 dependencies = [

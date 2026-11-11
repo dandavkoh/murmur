@@ -77,6 +77,7 @@ class Settings(BaseSettings):
     audio_retention_days: int = 30
     stale_recording_hours: int = 12
     max_upload_mb: int = 2048
+    sharing_enabled: bool = True  # false: share routes 409, existing shares inert (not deleted)
 
     # --- Mail & PDF ---
     smtp_host: str | None = None

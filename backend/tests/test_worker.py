@@ -144,7 +144,7 @@ def test_retry_route_rejects_meeting_that_has_not_failed(client, meeting_id):
 
 
 async def test_event_stream_sends_snapshot_then_events(meeting_id):
-    stream = event_stream(meeting_id)
+    stream = event_stream(meeting_id, owner_of(meeting_id))
     first = await anext(stream)
     assert first.startswith("event: status\n")
     assert json.loads(first.split("data: ")[1])["status"] == "uploading"  # fresh upload meeting
@@ -157,7 +157,7 @@ async def test_event_stream_sends_snapshot_then_events(meeting_id):
 
 async def test_event_stream_heartbeat(meeting_id, monkeypatch):
     monkeypatch.setattr("app.routes.meetings.SSE_HEARTBEAT_S", 0.05)
-    stream = event_stream(meeting_id)
+    stream = event_stream(meeting_id, owner_of(meeting_id))
     await anext(stream)
     assert await asyncio.wait_for(anext(stream), 1) == ": ping\n\n"
     await stream.aclose()
@@ -225,3 +225,8 @@ def test_double_retry_creates_no_second_job(client, meeting_id):
     assert client.post(f"/api/meetings/{meeting_id}/retry").status_code == 409
     with Session(get_engine()) as s:
         assert len(s.exec(select(Job)).all()) == 1
+
+
+def owner_of(meeting_id: str) -> int:
+    with Session(get_engine()) as db:
+        return db.get(Meeting, meeting_id).owner_id

@@ -34,11 +34,13 @@ class MailError(Exception):
         self.code, self.message, self.status = code, message, status
 
 
-def _recipient(meeting_id: str) -> str:
+def _recipient(meeting_id: str, user_id: int | None) -> str:
     with Session(get_engine()) as db:
         meeting = db.get(Meeting, meeting_id)
-        owner = db.get(User, meeting.owner_id) if meeting else None
-        address = parseaddr(owner.email or "")[1] if owner else ""
+        if user_id is None and meeting is not None:
+            user_id = meeting.owner_id
+        user = db.get(User, user_id) if user_id is not None else None
+        address = parseaddr(user.email or "")[1] if user else ""
     if not address:
         raise MailError("no_email", "Für dein Konto ist keine E-Mail-Adresse hinterlegt.")
     return address
@@ -58,12 +60,12 @@ def build_message(report: pdf.Report, to: str, pdf_bytes: bytes) -> EmailMessage
     return msg
 
 
-async def send_summary(meeting_id: str) -> None:
-    """Mail the latest protocol of a meeting to its owner. Raises `MailError`."""
+async def send_summary(meeting_id: str, user_id: int | None = None) -> None:
+    """Mail the latest protocol to `user_id` (default: the owner). Raises `MailError`."""
     s = get_settings()
     if not s.smtp_host:
         raise MailError("mail_disabled", "Der Mailversand ist nicht eingerichtet.")
-    to = await asyncio.to_thread(_recipient, meeting_id)
+    to = await asyncio.to_thread(_recipient, meeting_id, user_id)
     report = await asyncio.to_thread(pdf.load_report, meeting_id)
     if report is None:
         raise MailError("summary_not_found", "Es gibt noch kein Protokoll.", 404)

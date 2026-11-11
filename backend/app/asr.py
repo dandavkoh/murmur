@@ -1,4 +1,4 @@
-"""murmur-asr client (docs/roadmap-asr.md, "API").
+"""murmur-asr client (docs/asr.md, "Technik").
 
 Batch: the stored parts are joined by ffmpeg into one WebM/Opus stream (16 kHz mono), which is the
 request body of `POST /v1/transcribe`; the answer is NDJSON (`progress` ... then `result` or

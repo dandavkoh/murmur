@@ -17,7 +17,7 @@ Murmur /api/health?deep=1 ───── GET /health ────────�
 - **Ein Container, ein Prozess** (uvicorn, ein Worker), FastAPI. Läuft als Nutzer `asr` ohne root.
 - **Bausteine:** faster-whisper (Whisper über CTranslate2) für Text und Sprache, pyannote.audio 4 für Sprecher, ffmpeg zum Dekodieren, Silero-VAD (in faster-whisper enthalten) für Pausen.
 - **Kein Speicher von Nutzerdaten:** Audio liegt nur während Upload und Dekodierung als Temp-Datei vor, danach nur im RAM des Jobs. Auf INFO werden nie Transkriptinhalte geloggt (nur Dauer, Wortzahl, Sprecherzahl, Sprache).
-- Die API ist intern (nicht Teil der öffentlichen Murmur-API). Formate: [roadmap-asr.md](roadmap-asr.md#api-intern-zwischen-murmur-und-murmur-asr). Entscheidungen: [architecture.md §14](architecture.md#14-entscheidungen-log).
+- Die API ist intern (nicht Teil der öffentlichen Murmur-API). Formate: [Technik](#technik). Entscheidungen: [architecture.md §14](architecture.md#14-entscheidungen-log).
 
 ## Modelle, Herkunft, Lizenzen
 
@@ -58,9 +58,9 @@ Nur `pyannote/speaker-diarization-community-1` braucht eine Freischaltung. Ein M
 Voraussetzungen: NVIDIA-Treiber ≥ 570 (CUDA 12.8; `mai` hat 580), Docker mit [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (Test: `docker run --rm --gpus all ubuntu nvidia-smi` zeigt die GPU), ~15 GB Platte für das Image, ~2 GB für die Modelle, Port 9022 vom Murmur-Server aus erreichbar.
 
 ```bash
-# Vom Entwicklerrechner: Ordner asr/ des Releases nach mai kopieren (Tag = Murmur-Version, z. B. v2.0.0)
+# Vom Entwicklerrechner: Ordner asr/ des Releases nach mai kopieren (Tag = Murmur-Version, z. B. v0.0.1)
 git fetch --tags
-git archive --format=tar v2.0.0:asr | ssh root@mai.manner.local 'mkdir -p /root/code/murmur-asr && tar -x -C /root/code/murmur-asr'
+git archive --format=tar v0.0.1:asr | ssh root@mai.manner.local 'mkdir -p /root/code/murmur-asr && tar -x -C /root/code/murmur-asr'
 
 # Auf mai
 cd /root/code/murmur-asr
@@ -253,4 +253,4 @@ Modelle und `.env` bleiben. Bei neuem `ASR_MODEL` oder neuer `ASR_DIARIZATION_RE
 
 ## Herkunft
 
-Bis Version 1.0 nutzte Murmur WhisperLiveKit mit Sortformer. Sortformer kennt fest 4 Sprecher, und das zweite Backend diart war für Murmur unbrauchbar (Test 6.11.2026: 2 statt 8 Sprecher, ~35 % des Textes). Deshalb entstand murmur-asr (Phasen asr01–asr05, alle Messungen in [roadmap-asr.md](roadmap-asr.md)). WhisperLiveKit ist seit asr05 aus dem Repo und von `mai` gelöscht.
+Bis Version 1.0 nutzte Murmur WhisperLiveKit mit Sortformer. Sortformer kennt fest 4 Sprecher, und das zweite Backend diart war für Murmur unbrauchbar (Test 6.11.2026: 2 statt 8 Sprecher, ~35 % des Textes). Deshalb entstand murmur-asr. WhisperLiveKit ist seit asr05 aus dem Repo und von `mai` gelöscht.

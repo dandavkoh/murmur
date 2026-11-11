@@ -36,7 +36,11 @@
     "summary_not_found": "Es gibt noch kein Protokoll.",
     "mail_disabled": "Der Mailversand ist auf diesem Server nicht eingerichtet.",
     "no_email": "Dein Konto hat keine Mailadresse.",
-    "mail_failed": "Die Mail konnte nicht gesendet werden. Bitte versuche es später noch einmal."
+    "mail_failed": "Die Mail konnte nicht gesendet werden. Bitte versuche es später noch einmal.",
+    "sharing_disabled": "Das Teilen von Meetings ist auf diesem Server nicht aktiviert.",
+    "user_not_found": "Diese Person wurde im Verzeichnis nicht gefunden.",
+    "share_with_self": "Du kannst ein Meeting nicht mit dir selbst teilen.",
+    "share_not_found": "Diese Freigabe gibt es nicht (mehr)."
   },
   "auth": {
     "title": "Anmelden",
@@ -417,5 +421,18 @@
     "install": "Murmur als App installieren.",
     "installButton": "Installieren",
     "iosInstall": "Installieren: „Teilen“, dann „Zum Home-Bildschirm“."
+  },
+  "share": {
+    "open": "Meeting teilen",
+    "title": "Meeting teilen",
+    "intro": "Hinzugefügte Personen können Protokoll, Transkript und Audio lesen. Ändern können sie nichts.",
+    "searchLabel": "Person hinzufügen",
+    "searchHint": "Nach Name, Benutzername oder Mailadresse suchen",
+    "already": "Geteilt",
+    "listTitle": "Geteilt mit",
+    "empty": "Noch mit niemandem geteilt.",
+    "revokeFor": "Freigabe für {{name}} entfernen",
+    "sharedBy": "Geteilt von {{name}}",
+    "sharedWithYou": "Mit dir geteilt"
   }
 }

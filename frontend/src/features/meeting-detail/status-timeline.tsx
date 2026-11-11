@@ -93,17 +93,19 @@ export function StatusTimeline({ meeting }: { meeting: Meeting }) {
         >
           <p className="text-sm font-semibold">{t("timeline.failed")}</p>
           {meeting.error && <p className="text-sm text-muted">{meeting.error}</p>}
-          <Button
-            loading={retry.isPending}
-            onClick={() =>
-              retry.mutate(undefined, {
-                onError: (e) =>
-                  toast(e instanceof ApiError ? e.userMessage : t("errors.unknown"), "danger"),
-              })
-            }
-          >
-            {t("timeline.retry")}
-          </Button>
+          {meeting.role !== "viewer" && (
+            <Button
+              loading={retry.isPending}
+              onClick={() =>
+                retry.mutate(undefined, {
+                  onError: (e) =>
+                    toast(e instanceof ApiError ? e.userMessage : t("errors.unknown"), "danger"),
+                })
+              }
+            >
+              {t("timeline.retry")}
+            </Button>
+          )}
         </div>
       )}
     </Card>

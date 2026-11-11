@@ -54,6 +54,7 @@ class Identity:
 
 @dataclass(frozen=True)
 class DirectoryEntry:
+    username: str  # lowercase
     name: str
     email: str | None
 
@@ -173,13 +174,7 @@ def _is_enabled(attributes: dict[str, Any]) -> bool:
 def _authenticate_ldap(username: str, password: str) -> Identity:
     if not password:  # an empty password would be an anonymous (successful) bind
         raise invalid_credentials()
-    s = get_settings()
-    attrs = [
-        s.ldap_attribute_for_username,
-        s.ldap_attribute_for_mail,
-        s.ldap_attribute_for_display_name,
-        "userAccountControl",
-    ]
+    attrs = _identity_attrs()
     try:
         with _service_connection() as svc:
             found = _search(svc, user_filter(username), attrs, 1)
@@ -192,12 +187,26 @@ def _authenticate_ldap(username: str, password: str) -> Identity:
     except LDAPException:
         log.exception("LDAP login failed technically")
         raise _directory_unavailable() from None
-    a = found[0]["attributes"]
-    canonical = (_first(a, s.ldap_attribute_for_username) or username).lower()
+    return _identity(found[0]["attributes"], username)
+
+
+def _identity_attrs() -> list[str]:
+    s = get_settings()
+    return [
+        s.ldap_attribute_for_username,
+        s.ldap_attribute_for_mail,
+        s.ldap_attribute_for_display_name,
+        "userAccountControl",
+    ]
+
+
+def _identity(attrs: dict[str, Any], username: str) -> Identity:
+    s = get_settings()
+    canonical = (_first(attrs, s.ldap_attribute_for_username) or username).lower()
     return Identity(
         canonical,
-        _first(a, s.ldap_attribute_for_display_name) or canonical,
-        _first(a, s.ldap_attribute_for_mail),
+        _first(attrs, s.ldap_attribute_for_display_name) or canonical,
+        _first(attrs, s.ldap_attribute_for_mail),
     )
 
 
@@ -222,14 +231,37 @@ def account_active(username: str) -> bool:
     return bool(found) and _is_enabled(found[0]["attributes"])
 
 
+def find_identity(username: str) -> Identity | None:
+    """Look up an active account by username without its password (e.g. to share with it)."""
+    username = username.strip().lower()
+    s = get_settings()
+    if s.auth_mode == "dev":
+        return Identity(username, username.title(), None) if username in _dev_users() else None
+    attrs = _identity_attrs()
+    try:
+        with _service_connection() as svc:
+            found = _search(svc, user_filter(username), attrs, 1)
+    except LDAPException:
+        log.exception("LDAP user lookup failed")
+        raise _directory_unavailable() from None
+    if not found or not _is_enabled(found[0]["attributes"]):
+        return None
+    return _identity(found[0]["attributes"], username)
+
+
 def search_directory(query: str) -> list[DirectoryEntry]:
     s = get_settings()
     if s.auth_mode == "dev":
         q = query.lower()
-        return [DirectoryEntry(n.title(), None) for n in _dev_users() if q in n][
+        return [DirectoryEntry(n, n.title(), None) for n in _dev_users() if q in n][
             :DIRECTORY_MAX_RESULTS
         ]
-    attrs = [s.ldap_attribute_for_display_name, s.ldap_attribute_for_mail, "userAccountControl"]
+    attrs = [
+        s.ldap_attribute_for_username,
+        s.ldap_attribute_for_display_name,
+        s.ldap_attribute_for_mail,
+        "userAccountControl",
+    ]
     try:
         with _service_connection() as svc:
             found = _search(svc, directory_filter(query), attrs, DIRECTORY_FETCH_LIMIT)
@@ -238,13 +270,14 @@ def search_directory(query: str) -> list[DirectoryEntry]:
         raise _directory_unavailable() from None
     entries = [
         DirectoryEntry(
+            (_first(r["attributes"], s.ldap_attribute_for_username) or "").lower(),
             _first(r["attributes"], s.ldap_attribute_for_display_name) or "",
             _first(r["attributes"], s.ldap_attribute_for_mail),
         )
         for r in found
         if _is_enabled(r["attributes"])
     ]
-    return [e for e in entries if e.name][:DIRECTORY_MAX_RESULTS]
+    return [e for e in entries if e.name and e.username][:DIRECTORY_MAX_RESULTS]
 
 
 # --- Login throttle ---------------------------------------------------------------------
@@ -334,14 +367,16 @@ def hash_api_token(token: str) -> str:
 # --- Users ------------------------------------------------------------------------------
 
 
-def upsert_user(session: Session, identity: Identity) -> User:
+def upsert_user(session: Session, identity: Identity, *, login: bool = True) -> User:
+    """Create or refresh the user row; `login=False` when a meeting is shared with them."""
     now = utcnow()
     user = session.exec(select(User).where(User.username == identity.username)).first()
     if user is None:
         user = User(username=identity.username, display_name=identity.display_name)
     user.display_name = identity.display_name
     user.email = identity.email
-    user.last_login_at = now
+    if login:
+        user.last_login_at = now
     user.ad_checked_at = now
     session.add(user)
     session.commit()

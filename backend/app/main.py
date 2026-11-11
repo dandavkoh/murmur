@@ -20,6 +20,7 @@ from app.routes import auth as auth_routes
 from app.routes import directory as directory_routes
 from app.routes import me as me_routes
 from app.routes import meetings as meetings_routes
+from app.routes import shares as shares_routes
 from app.routes import speakers as speakers_routes
 from app.routes import summary as summary_routes
 from app.routes import system as system_routes
@@ -39,7 +40,8 @@ session cookie from `POST /auth/login`. Both are equivalent; a token acts as its
 
 **Errors** always look like `{"detail": {"code": "meeting_not_found", "message": "..."}}`:
 `code` is stable and meant for machines, `message` is German text for people. Foreign meetings
-are reported as 404, never 403.
+are reported as 404, never 403. Meetings shared with the caller (`role: viewer`) are readable,
+but every changing route answers 404 for them.
 """
 
 TAGS = [
@@ -48,7 +50,8 @@ TAGS = [
     {"name": "meetings", "description": "Create meetings, chunked audio ingest, status, audio."},
     {"name": "speakers", "description": "Speaker labels, name suggestions and assignment."},
     {"name": "summary", "description": "Protocol versions, PDF export and e-mail delivery."},
-    {"name": "directory", "description": "Active Directory name search for speaker assignment."},
+    {"name": "shares", "description": "Share meetings read-only with other users, revoke shares."},
+    {"name": "directory", "description": "Active Directory name search (speakers, sharing)."},
     {"name": "system", "description": "Health check and public feature flags."},
 ]
 
@@ -61,6 +64,7 @@ for _router in (
     meetings_routes.router,
     speakers_routes.router,
     summary_routes.router,
+    shares_routes.router,
     directory_routes.router,
     system_routes.router,
 ):
@@ -124,7 +128,7 @@ def create_app(static_dir: Path = STATIC_DIR) -> FastAPI:
     setup_logging(settings.log_level)
     app = FastAPI(
         title="Murmur",
-        version="2.0.1",
+        version="0.0.1",
         description=API_DESCRIPTION,
         openapi_tags=TAGS,
         openapi_url="/openapi.json",

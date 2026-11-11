@@ -78,7 +78,7 @@ async def test_snapshot_is_replayed_to_a_new_sse_client(fake, live_id):
         if snapshot(live_id):
             break
         await asyncio.sleep(0.05)
-    stream = event_stream(live_id)
+    stream = event_stream(live_id, owner_of(live_id))
     await anext(stream)  # status
     assert "event: live" in await asyncio.wait_for(anext(stream), 1)
     await stream.aclose()
@@ -249,3 +249,8 @@ def test_failed_forward_degrades_the_preview_but_not_the_upload(client, live_id,
 
     assert r.status_code == 200
     assert marked == [live_id]
+
+
+def owner_of(meeting_id: str) -> int:
+    with Session(get_engine()) as db:
+        return db.get(Meeting, meeting_id).owner_id

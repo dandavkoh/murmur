@@ -8,9 +8,10 @@ from fastapi.security import APIKeyCookie, HTTPBearer
 from sqlmodel import Session, select
 
 from app import auth
+from app.config import get_settings
 from app.db import get_session
 from app.errors import ApiError
-from app.models import ApiToken, Meeting, User, utcnow
+from app.models import ApiToken, Meeting, MeetingShare, User, utcnow
 
 LAST_USED_UPDATE_INTERVAL = timedelta(minutes=1)  # avoids a DB write per chunk upload
 
@@ -93,12 +94,37 @@ def current_user(
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
+def _not_found() -> ApiError:
+    return ApiError("meeting_not_found", "Meeting nicht gefunden.", 404)
+
+
 def owned_meeting(meeting_id: str, user: CurrentUser, db: SessionDep) -> Meeting:
     """The meeting if it belongs to the caller; 404 for foreign AND unknown ids."""
     meeting = db.get(Meeting, meeting_id)
     if meeting is None or meeting.owner_id != user.id:
-        raise ApiError("meeting_not_found", "Meeting nicht gefunden.", 404)
+        raise _not_found()
+    return meeting
+
+
+def is_shared_with(db: Session, meeting_id: str, user_id: int | None) -> bool:
+    """Active read access via a share; always False while SHARING_ENABLED is off."""
+    return (
+        get_settings().sharing_enabled and db.get(MeetingShare, (meeting_id, user_id)) is not None
+    )
+
+
+def readable_meeting(meeting_id: str, user: CurrentUser, db: SessionDep) -> Meeting:
+    """The meeting if the caller owns it OR it is shared with them; 404 otherwise.
+
+    Only for read routes: everything that changes a meeting stays on `owned_meeting`.
+    """
+    meeting = db.get(Meeting, meeting_id)
+    if meeting is None:
+        raise _not_found()
+    if meeting.owner_id != user.id and not is_shared_with(db, meeting.id, user.id):
+        raise _not_found()
     return meeting
 
 
 OwnedMeeting = Annotated[Meeting, Depends(owned_meeting)]
+ReadableMeeting = Annotated[Meeting, Depends(readable_meeting)]
